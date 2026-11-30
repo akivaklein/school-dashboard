@@ -218,13 +218,15 @@ Deno.serve(async request => {
       const displayName = String(body.displayName || '').trim()
       const email = String(body.email || '').trim().toLowerCase()
       const role = normalizeRole(body.role)
+      if (role === 'teacher' || role === 'rebbe' || /^classroom-.*@yeshiva-ketana\.local$/.test(email)) {
+        throw new Error('Use Add User to create a Teacher or Rebbe account with a username and password.')
+      }
       const permissions = normalizePermissions(role, body.permissions)
       if (!displayName) throw new Error('Name is required.')
       if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('A valid email is required.')
 
       const classIds = await readClassIds(adminClient, body.classIds, role)
-      const redirectOrigin = role === "teacher" || role === "rebbe" ? FALLBACK_APP_URL : appUrl
-      const redirectTo = `${redirectOrigin}/reset-password`
+      const redirectTo = `${appUrl}/reset-password`
       const inviteOptions = { data: { display_name: displayName, invited_role: role }, redirectTo }
 
       let user = await findAuthUserByEmail(adminClient, email)

@@ -314,7 +314,7 @@ export default function SetupAccountsSection({
                       </div>
 
                       <div style={{ border: '1px solid #dbe5f0', borderRadius: 10, padding: 12, background: '#fbfdff', marginBottom: 14 }}>
-                        <div style={{ fontSize: 14, fontWeight: 900, color: '#102a43', marginBottom: 8 }}>Add / Invite User</div>
+                        <div style={{ fontSize: 14, fontWeight: 900, color: '#102a43', marginBottom: 8 }}>Add User</div>
                         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(160px, 1fr) minmax(180px, 1fr) minmax(130px, 160px) auto', gap: 8, alignItems: 'center', marginBottom: 10 }}>
                           <input value={inviteDraft.displayName} onChange={event => setInviteDraft(previous => ({ ...previous, displayName: event.target.value }))} placeholder="Name" spellCheck lang="en" style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #dce4ed', fontSize: 12 }} />
                           <input value={inviteDraft.email} onChange={event => setInviteDraft(previous => ({ ...previous, email: event.target.value }))} placeholder={isClassroomRole(inviteDraft.role) ? 'Username' : 'Email'} spellCheck={false} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #dce4ed', fontSize: 12 }} />
@@ -451,6 +451,7 @@ export default function SetupAccountsSection({
                                 <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                                   {isInactive ? (
                                     <button
+                                      hidden={isClassroomRole(effectiveRole)}
                                       onClick={e => { e.stopPropagation(); sendInvite(person) }}
                                       style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#f8fafc', color: '#64748b', fontSize: 11, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}
                                       title="Send Invite"
@@ -459,6 +460,7 @@ export default function SetupAccountsSection({
                                     </button>
                                   ) : accountStatus === 'pending-invitation' ? (
                                     <button
+                                      hidden={isClassroomRole(effectiveRole)}
                                       onClick={e => { e.stopPropagation(); sendInvite(person, { resend: true }) }}
                                       style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #fde68a', background: '#fffbeb', color: '#92400e', fontSize: 11, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}
                                     >
@@ -547,6 +549,7 @@ export default function SetupAccountsSection({
                                         </button>
                                       )}
                                       <button
+                                        hidden={isClassroomRole(effectiveRole)}
                                         onClick={e => { e.stopPropagation(); sendInvite(person, { resend: accountStatus === 'pending-invitation' }) }}
                                         style={{ padding: '5px 12px', borderRadius: 7, border: '1px solid #cbd5e1', background: '#f8fafc', color: '#64748b', fontSize: 11, cursor: 'pointer', fontWeight: 700 }}
                                         title="Send invitation email"
