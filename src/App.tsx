@@ -1,5 +1,7 @@
+import { classroomLoginEmail } from './utils/registerIdentity'
 import { useEffect, useMemo, useState } from 'react'
 import Dashboard from './components/Dashboard'
+import MyClassroom from './components/MyClassroom'
 import AppErrorBoundary from './components/AppErrorBoundary'
 import SetNewPasswordPage from './components/SetNewPasswordPage'
 import { supabase } from './supabaseClient'
@@ -202,8 +204,15 @@ function App() {
     setAuthError('')
     setAuthMessage('')
 
+    const loginEmail = isRegisterLogin ? registerAccountEmail(email) : classroomLoginEmail(email)
+    if (!loginEmail) {
+      setAuthError('Enter your full email address, or a username of 3–40 letters, numbers, hyphens or underscores.')
+      setAuthActionBusy(false)
+      return
+    }
+
     const { error } = await supabase.auth.signInWithPassword({
-      email: isRegisterLogin ? registerAccountEmail(email) : email.trim(),
+      email: loginEmail,
       password,
     })
 
@@ -284,10 +293,11 @@ function App() {
   if (dashboardUser) {
     return (
       <AppErrorBoundary onLogout={handleSecureLogout}>
-        <Dashboard
-          teacherUser={dashboardUser}
-          onTeacherSessionLogout={handleSecureLogout}
-        />
+        {dashboardUser.role === 'teacher' || dashboardUser.role === 'rebbe' ? (
+          <MyClassroom key={sessionUserId} onLogout={handleSecureLogout} />
+        ) : (
+          <Dashboard teacherUser={dashboardUser} onTeacherSessionLogout={handleSecureLogout} />
+        )}
       </AppErrorBoundary>
     )
   }
@@ -328,7 +338,7 @@ function App() {
             type={isRegisterLogin ? 'text' : 'email'}
             value={email}
             onChange={event => setEmail(event.target.value)}
-            placeholder={isRegisterLogin ? 'Canteen Register 1' : 'admin@yeshivaketana.org'}
+            placeholder={isRegisterLogin ? 'Canteen Register 1' : 'Email or username'}
             style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', border: '1px solid #d8e1ec', borderRadius: 10, fontSize: 14 }}
           />
         </div>

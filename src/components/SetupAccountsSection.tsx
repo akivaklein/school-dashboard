@@ -1,7 +1,36 @@
 import { useEffect, useMemo, useState } from 'react'
+import './MyClassroom.css'
 import { buildStaffAccountData, getStaffAccountStatus, normalizeStaffRoles } from '../services/staffService'
-import { inviteDashboardUser, listDashboardUsers, updateDashboardUser, type ManagedDashboardUser } from '../services/userManagementService'
+import { createClassroomUser, inviteDashboardUser, listDashboardClasses, listDashboardUsers, updateDashboardUser, type ManagedDashboardUser } from '../services/userManagementService'
 import { defaultPermissionsForRole, mergePermissionsForRole, PERMISSION_LEVELS, PERMISSION_SECTIONS, type PermissionMatrix } from '../utils/permissions'
+
+function isClassroomRole(role: string) {
+  return role === 'teacher' || role === 'rebbe'
+}
+
+function ClassroomAccessPicker({ classes, selected, onChange }: {
+  classes: { id: string; name: string }[]
+  selected: string[]
+  onChange: (classIds: string[]) => void
+}) {
+  return (
+    <fieldset className="hadran-class-access">
+      <legend>Class access</legend>
+      {classes.length === 0 && <span>No classes available.</span>}
+      {classes.map(item => (
+        <label key={item.id}>
+          <input
+            type="checkbox"
+            checked={selected.includes(item.id)}
+            onChange={event => onChange(event.target.checked
+              ? [...selected, item.id]
+              : selected.filter(id => id !== item.id))}
+          />{' '}{item.name}
+        </label>
+      ))}
+    </fieldset>
+  )
+}
 
 const INVITES_READY_MESSAGE = 'Invites are sent by Supabase Auth. New users open the email link, set their password, and then sign in normally.'
 
@@ -29,8 +58,11 @@ export default function SetupAccountsSection({
   const [inviteEmail, setInviteEmail] = useState<Record<string, string>>({})
   const [inviteBanner, setInviteBanner] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
   const [managedUsers, setManagedUsers] = useState<ManagedDashboardUser[]>([])
+  const [classOptions, setClassOptions] = useState<{ id: string; name: string }[]>([])
   const [loadingManagedUsers, setLoadingManagedUsers] = useState(false)
-  const [inviteDraft, setInviteDraft] = useState({ displayName: '', email: '', role: 'teacher', permissions: defaultPermissionsForRole('teacher') })
+  const [classroomPassword, setClassroomPassword] = useState('')
+  const [creatingAccount, setCreatingAccount] = useState(false)
+  const [inviteDraft, setInviteDraft] = useState({ displayName: '', email: '', role: 'teacher', classIds: [] as string[], permissions: defaultPermissionsForRole('teacher') })
   const [savingUserId, setSavingUserId] = useState<string | null>(null)
 
   const people = Array.isArray(SETUP_PEOPLE) ? SETUP_PEOPLE : []
@@ -107,7 +139,9 @@ export default function SetupAccountsSection({
   async function loadManagedUsers() {
     setLoadingManagedUsers(true)
     try {
-      setManagedUsers(await listDashboardUsers())
+      const [users, classes] = await Promise.all([listDashboardUsers(), listDashboardClasses()])
+      setManagedUsers(users)
+      setClassOptions(classes)
     } catch (error) {
       setInviteBanner({ tone: 'error', text: error instanceof Error ? error.message : 'Unable to load users.' })
     } finally {
@@ -129,19 +163,39 @@ export default function SetupAccountsSection({
   }
 
   async function handleInviteUser() {
+    if (creatingAccount) return
     setInviteBanner(null)
+    setCreatingAccount(true)
     try {
+      if (isClassroomRole(inviteDraft.role)) {
+        await createClassroomUser({
+          displayName: inviteDraft.displayName.trim(),
+          username: inviteDraft.email,
+          password: classroomPassword,
+          role: inviteDraft.role,
+          classIds: inviteDraft.classIds,
+          permissions: inviteDraft.permissions,
+        })
+        setClassroomPassword('')
+        setInviteDraft(previous => ({ ...previous, displayName: '', email: '', classIds: [] }))
+        setInviteBanner({ tone: 'success', text: 'Classroom account created.' })
+        await loadManagedUsers()
+        return
+      }
       const result = await inviteDashboardUser({
         displayName: inviteDraft.displayName.trim(),
         email: inviteDraft.email.trim(),
         role: inviteDraft.role,
+        classIds: isClassroomRole(inviteDraft.role) ? inviteDraft.classIds : undefined,
         permissions: inviteDraft.permissions,
       })
       setInviteBanner({ tone: result.emailSent ? 'success' : 'error', text: result.message })
-      setInviteDraft({ displayName: '', email: '', role: 'teacher', permissions: defaultPermissionsForRole('teacher') })
+      setInviteDraft({ displayName: '', email: '', role: 'teacher', classIds: [] as string[], permissions: defaultPermissionsForRole('teacher') })
       await loadManagedUsers()
     } catch (error) {
-      setInviteBanner({ tone: 'error', text: error instanceof Error ? error.message : 'Unable to invite user.' })
+      setInviteBanner({ tone: 'error', text: error instanceof Error ? error.message : 'Unable to add user.' })
+    } finally {
+      setCreatingAccount(false)
     }
   }
 
@@ -154,6 +208,7 @@ export default function SetupAccountsSection({
         displayName: user.displayName,
         role: user.role,
         active: user.active,
+        classIds: isClassroomRole(user.role) ? user.classIds ?? [] : undefined,
         permissions: user.permissions,
       })
       setInviteBanner({ tone: 'success', text: `${user.displayName || user.email} updated.` })
@@ -262,7 +317,7 @@ export default function SetupAccountsSection({
                         <div style={{ fontSize: 14, fontWeight: 900, color: '#102a43', marginBottom: 8 }}>Add / Invite User</div>
                         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(160px, 1fr) minmax(180px, 1fr) minmax(130px, 160px) auto', gap: 8, alignItems: 'center', marginBottom: 10 }}>
                           <input value={inviteDraft.displayName} onChange={event => setInviteDraft(previous => ({ ...previous, displayName: event.target.value }))} placeholder="Name" spellCheck lang="en" style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #dce4ed', fontSize: 12 }} />
-                          <input value={inviteDraft.email} onChange={event => setInviteDraft(previous => ({ ...previous, email: event.target.value }))} placeholder="Email" spellCheck={false} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #dce4ed', fontSize: 12 }} />
+                          <input value={inviteDraft.email} onChange={event => setInviteDraft(previous => ({ ...previous, email: event.target.value }))} placeholder={isClassroomRole(inviteDraft.role) ? 'Username' : 'Email'} spellCheck={false} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #dce4ed', fontSize: 12 }} />
                           <select value={inviteDraft.role} onChange={event => updateInviteDraftRole(event.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #dce4ed', fontSize: 12, background: '#fff' }}>
                             <option value="admin">Admin</option>
                             <option value="principal">Principal</option>
@@ -271,8 +326,16 @@ export default function SetupAccountsSection({
                             <option value="support_staff">Support staff</option>
                             <option value="register">Register</option>
                           </select>
-                          <button onClick={handleInviteUser} style={S.btn('primary')}>Send Invite</button>
+                          {isClassroomRole(inviteDraft.role) && (
+              <input type="password" autoComplete="new-password" aria-label="Password" placeholder="Password" value={classroomPassword} onChange={event => setClassroomPassword(event.target.value)} />
+            )}
+            <button disabled={creatingAccount} onClick={handleInviteUser} style={S.btn('primary')}>
+              {isClassroomRole(inviteDraft.role) ? 'Create Account' : 'Send Invite'}
+            </button>
                         </div>
+                        {isClassroomRole(inviteDraft.role) && (
+                          <ClassroomAccessPicker classes={classOptions} selected={inviteDraft.classIds} onChange={classIds => setInviteDraft(previous => ({ ...previous, classIds }))} />
+                        )}
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8 }}>
                           {PERMISSION_SECTIONS.map(section => (
                             <label key={section.key} style={{ display: 'grid', gap: 3, fontSize: 10, color: '#64748b', fontWeight: 800 }}>
@@ -307,6 +370,9 @@ export default function SetupAccountsSection({
                                 <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: '#475569' }}><input type="checkbox" checked={user.active} onChange={event => patchManagedUser(user.id, { active: event.target.checked })} /> Active</label>
                                 <button onClick={() => handleUpdateManagedUser(user)} disabled={savingUserId === user.id} style={{ ...S.btn('primary'), padding: '6px 10px', fontSize: 11 }}>{savingUserId === user.id ? 'Saving...' : 'Save'}</button>
                               </div>
+                              {isClassroomRole(user.role) && (
+                                <ClassroomAccessPicker classes={classOptions} selected={user.classIds ?? []} onChange={classIds => patchManagedUser(user.id, { classIds })} />
+                              )}
                               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 7 }}>
                                 {PERMISSION_SECTIONS.map(section => (
                                   <label key={section.key} style={{ display: 'grid', gap: 3, fontSize: 10, color: '#64748b', fontWeight: 800 }}>

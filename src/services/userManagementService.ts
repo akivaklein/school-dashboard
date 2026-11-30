@@ -21,6 +21,7 @@ export type ManagedDashboardUser = {
   role: string
   active: boolean
   permissions: PermissionMatrix
+  classIds?: string[]
   invitedAt: string | null
   createdAt: string | null
   lastSignInAt: string | null
@@ -43,6 +44,7 @@ export async function inviteDashboardUser(input: {
   email: string
   role: string
   permissions: PermissionMatrix
+  classIds?: string[]
   resend?: boolean
 }): Promise<InviteEmailResult> {
   const role = input.role
@@ -52,6 +54,7 @@ export async function inviteDashboardUser(input: {
       displayName: input.displayName,
       email: input.email,
       role,
+      classIds: input.classIds,
       permissions: mergePermissionsForRole(role, input.permissions),
     },
   })
@@ -71,6 +74,7 @@ export async function updateDashboardUser(input: {
   role: string
   active: boolean
   permissions: PermissionMatrix
+  classIds?: string[]
 }) {
   const { data, error } = await supabase.functions.invoke('manage-dashboard-user', {
     body: {
@@ -78,6 +82,7 @@ export async function updateDashboardUser(input: {
       userId: input.userId,
       displayName: input.displayName,
       role: input.role,
+      classIds: input.classIds,
       active: input.active,
       permissions: mergePermissionsForRole(input.role, input.permissions),
     },
@@ -86,4 +91,25 @@ export async function updateDashboardUser(input: {
   if (error) await throwFunctionError(error, 'Unable to update user.')
   if (data?.error) throw new Error(String(data.error))
   return data
+}
+
+export async function listDashboardClasses(): Promise<{ id: string; name: string }[]> {
+  const { data, error } = await supabase.from('classes').select('id, name').order('name')
+  if (error) throw new Error(error.message)
+  return data ?? []
+}
+
+export async function createClassroomUser(input: {
+  displayName: string
+  username: string
+  password: string
+  role: string
+  classIds: string[]
+  permissions: PermissionMatrix
+}): Promise<void> {
+  const { data, error } = await supabase.functions.invoke('manage-dashboard-user', {
+    body: { action: 'create-classroom-user', ...input },
+  })
+  if (error) await throwFunctionError(error, 'Unable to create classroom account.')
+  if (data?.error) throw new Error(String(data.error))
 }

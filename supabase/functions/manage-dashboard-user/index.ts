@@ -85,6 +85,20 @@ function normalizePermissions(role: string, permissions: unknown) {
   return base
 }
 
+async function readClassIds(adminClient: ReturnType<typeof createClient>, value: unknown, role: string) {
+  if (role !== 'teacher' && role !== 'rebbe') return []
+  if (value === undefined) return null
+  if (!Array.isArray(value) || value.some(id => typeof id !== 'string' || !id.trim())) {
+    throw new Error('Choose valid classes.')
+  }
+  const ids: string[] = Array.from(new Set(value))
+  if (!ids.length) return ids
+  const { data, error } = await adminClient.from('classes').select('id').in('id', ids)
+  if (error) throw new Error(error.message)
+  if (data?.length !== ids.length) throw new Error('One or more classes are no longer available.')
+  return ids
+}
+
 async function assertAdmin(adminClient: ReturnType<typeof createClient>, userId: string) {
   const { data, error } = await adminClient
     .from('user_roles')
@@ -129,11 +143,19 @@ Deno.serve(async request => {
     const action = String(body.action || '').trim().toLowerCase()
 
     if (action === 'list') {
-      const [{ data: roles, error: rolesError }, { data: users, error: usersError }] = await Promise.all([
+      const [{ data: roles, error: rolesError }, { data: users, error: usersError }, { data: access, error: accessError }] = await Promise.all([
         adminClient.from('user_roles').select('user_id, role, display_name, is_active, permissions, invited_at, created_at').order('display_name'),
         adminClient.auth.admin.listUsers({ page: 1, perPage: 1000 }),
+        adminClient.from('teacher_class_access').select('user_id, class_id'),
       ])
       if (rolesError || usersError) throw new Error(rolesError?.message || usersError?.message || 'Unable to load users.')
+      if (accessError) throw new Error(accessError.message)
+      const classesByUser = new Map<string, string[]>()
+      for (const row of access ?? []) {
+        const classes = classesByUser.get(row.user_id) ?? []
+        classes.push(row.class_id)
+        classesByUser.set(row.user_id, classes)
+      }
       const usersById = new Map((users?.users || []).map(user => [user.id, user]))
       return jsonResponse((roles || []).map(role => {
         const user = usersById.get(role.user_id)
@@ -142,6 +164,7 @@ Deno.serve(async request => {
           email: user?.email || '',
           displayName: role.display_name || user?.user_metadata?.display_name || '',
           role: role.role,
+          classIds: classesByUser.get(role.user_id) ?? [],
           permissions: normalizePermissions(role.role, role.permissions),
           active: role.is_active !== false,
           invitedAt: role.invited_at || null,
@@ -149,6 +172,46 @@ Deno.serve(async request => {
           lastSignInAt: user?.last_sign_in_at || null,
         }
       }))
+    }
+
+    if (action === 'create-classroom-user') {
+      const role = normalizeRole(body.role)
+      if (!['teacher', 'rebbe'].includes(role)) throw new Error('A teacher or rebbe role is required.')
+      const displayName = String(body.displayName || '').trim()
+      const username = String(body.username || '').trim().toLowerCase()
+      const password = typeof body.password === 'string' ? body.password : ''
+      if (!displayName) throw new Error('Name is required.')
+      if (!/^[a-z0-9][a-z0-9_-]{2,39}$/.test(username)) {
+        throw new Error('Username must be 3–40 characters using letters, numbers, hyphens or underscores.')
+      }
+      if (password.length < 8 || new TextEncoder().encode(password).length > 72) {
+        throw new Error('Password must be at least 8 characters and at most 72 bytes.')
+      }
+      const classIds = await readClassIds(adminClient, body.classIds, role)
+      if (!classIds.length) throw new Error('Select at least one class.')
+      const permissions = normalizePermissions(role, body.permissions)
+      const { data: created, error: createError } = await adminClient.auth.admin.createUser({
+        email: `classroom-${username}@yeshiva-ketana.local`,
+        email_confirm: true,
+        password,
+        user_metadata: { display_name: displayName },
+      })
+      if (createError || !created.user) throw new Error(createError?.message || 'Unable to create classroom account.')
+      const { error: roleError } = await adminClient.rpc('save_dashboard_classroom_account', {
+        p_user_id: created.user.id,
+        p_role: role,
+        p_display_name: displayName,
+        p_active: true,
+        p_permissions: permissions,
+        p_class_ids: classIds,
+        p_invited_by: null,
+      })
+      if (roleError) {
+        const { error: cleanupError } = await adminClient.auth.admin.deleteUser(created.user.id)
+        if (cleanupError) throw new Error('Class access could not be saved and the new login could not be removed.')
+        throw new Error('Class access could not be saved. The new login was removed.')
+      }
+      return jsonResponse({ id: created.user.id }, 201)
     }
 
     if (action === 'invite' || action === 'resend') {
@@ -159,7 +222,9 @@ Deno.serve(async request => {
       if (!displayName) throw new Error('Name is required.')
       if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('A valid email is required.')
 
-      const redirectTo = `${appUrl}/reset-password`
+      const classIds = await readClassIds(adminClient, body.classIds, role)
+      const redirectOrigin = role === "teacher" || role === "rebbe" ? FALLBACK_APP_URL : appUrl
+      const redirectTo = `${redirectOrigin}/reset-password`
       const inviteOptions = { data: { display_name: displayName, invited_role: role }, redirectTo }
 
       let user = await findAuthUserByEmail(adminClient, email)
@@ -185,14 +250,15 @@ Deno.serve(async request => {
         message = `${email} already has an account, so no email was sent. Use Resend Invite to send a fresh setup link.`
       }
 
-      const { error: roleError } = await adminClient.from('user_roles').upsert({
-        user_id: user.id,
-        role,
-        display_name: displayName,
-        is_active: true,
-        permissions,
-        ...(emailSent ? { invited_at: new Date().toISOString(), invited_by: authData.user.id } : {}),
-      }, { onConflict: 'user_id' })
+      const { error: roleError } = await adminClient.rpc('save_dashboard_classroom_account', {
+        p_user_id: user.id,
+        p_role: role,
+        p_display_name: displayName,
+        p_active: true,
+        p_permissions: permissions,
+        p_class_ids: classIds,
+        p_invited_by: emailSent ? authData.user.id : null,
+      })
       if (roleError) throw new Error(roleError.message || 'Unable to assign user access.')
 
       await adminClient.auth.admin.updateUserById(user.id, {
@@ -211,14 +277,16 @@ Deno.serve(async request => {
       if (!userId) throw new Error('User is required.')
       if (!displayName) throw new Error('Name is required.')
 
-      const { error: updateError } = await adminClient.from('user_roles').upsert({
-        user_id: userId,
-        role,
-        display_name: displayName,
-        is_active: active,
-        permissions,
-        updated_at: new Date().toISOString(),
-      }, { onConflict: 'user_id' })
+      const classIds = await readClassIds(adminClient, body.classIds, role)
+      const { error: updateError } = await adminClient.rpc('save_dashboard_classroom_account', {
+        p_user_id: userId,
+        p_role: role,
+        p_display_name: displayName,
+        p_active: active,
+        p_permissions: permissions,
+        p_class_ids: classIds,
+        p_invited_by: null,
+      })
       if (updateError) throw new Error(updateError.message || 'Unable to update user access.')
 
       await adminClient.auth.admin.updateUserById(userId, {

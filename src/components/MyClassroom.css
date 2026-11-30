@@ -1,0 +1,145 @@
+.hadran-classroom {
+  min-height: 100vh;
+  background: #f4f6f9;
+  color: #17243a;
+  font: 14px/1.5 system-ui, "Segoe UI", Roboto, sans-serif;
+  text-align: start;
+}
+
+.hadran-classroom__header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+  padding: 13px 24px 11px;
+  border-bottom: 1px solid #dde5ef;
+  background: #fff;
+  box-shadow: 0 5px 20px rgba(26, 43, 68, .065);
+}
+
+.hadran-classroom__heading { display: flex; align-items: center; gap: 11px; }
+.hadran-classroom__mark, .hadran-classroom__initials {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #eaf2fb;
+  color: #315f91;
+}
+
+.hadran-classroom h1, .hadran-classroom h2 {
+  margin: 0;
+  color: #17243a;
+  font: 800 16px/1.35 system-ui, "Segoe UI", Roboto, sans-serif;
+}
+
+.hadran-classroom__eyebrow { color: #52657b; font-size: 11px; }
+.hadran-classroom__class { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.hadran-classroom__class select { min-width: 150px; }
+.hadran-classroom__signout { margin-inline-start: auto; }
+.hadran-classroom__content { padding: 18px 30px 34px; }
+.hadran-classroom__notice { padding: 13px; border: 1px solid #dde5ef; border-radius: 14px; background: #fff; }
+.hadran-classroom [role='alert'] { color: #9c2435; }
+
+.hadran-classroom__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(205px, 100%), 1fr));
+  gap: 13px;
+}
+
+.hadran-classroom :is(input, select, button) {
+  padding: 8px 10px;
+  border: 1px solid #d7e1ed;
+  border-radius: 10px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.hadran-classroom button { font-weight: 700; cursor: pointer; }
+.hadran-classroom button:hover:not(:disabled) { border-color: #315f91; }
+.hadran-classroom button:disabled { opacity: .55; cursor: default; }
+.hadran-classroom button.hadran-classroom__primary { background: #315f91; color: #fff; border-color: #315f91; }
+.hadran-classroom :is(input, select, button):focus-visible { outline: 2px solid #315f91; outline-offset: 2px; }
+
+.hadran-classroom button.hadran-classroom__student {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 7px;
+  min-height: 126px;
+  padding: 13px;
+  border: 1.5px solid #dde5ef;
+  border-radius: 14px;
+  box-shadow: 0 3px 10px rgba(31, 52, 78, .035);
+  text-align: center;
+}
+
+.hadran-classroom__student-name { overflow-wrap: anywhere; }
+.hadran-classroom__initials { border-radius: 50%; font-size: 12px; }
+.hadran-classroom__balance {
+  display: inline-block;
+  border-radius: 999px;
+  background: #eaf2fb;
+  color: #315f91;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.hadran-classroom__drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  box-sizing: border-box;
+  width: min(430px, 94vw);
+  max-width: none;
+  height: 100%;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid #d7e1ed;
+  border-radius: 18px 0 0 18px;
+  box-shadow: -18px 0 55px rgba(28, 45, 68, .18);
+  background: #fff;
+  color: inherit;
+}
+
+.hadran-classroom__drawer::backdrop { background: rgba(29, 45, 68, .16); }
+.hadran-classroom__drawer-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 18px; border-bottom: 1px solid #dde5ef; }
+.hadran-classroom__drawer-body { display: grid; justify-items: start; gap: 14px; padding: 18px; }
+.hadran-classroom__drawer-body label { display: grid; gap: 5px; width: 100%; font-weight: 700; }
+.hadran-classroom__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.hadran-class-access {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  margin: 10px 0;
+  padding: 8px 12px 12px;
+  border: 1px solid #d3deea;
+  border-left: 4px solid #5f83aa;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #0f2942;
+}
+
+.hadran-class-access legend { padding-inline: 5px; color: #425b76; font-size: 12px; font-weight: 800; }
+.hadran-class-access label { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border: 1px solid #d3deea; border-radius: 8px; background: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
+.hadran-class-access label:has(input:checked) { background: #eaf2fb; border-color: #9cb7d4; color: #254e7a; }
+.hadran-class-access label:focus-within { outline: 2px solid #315f91; outline-offset: 2px; }
+.hadran-class-access input { accent-color: #315f91; }
+
+@media (max-width: 560px) {
+  .hadran-classroom__header, .hadran-classroom__content { padding-inline: 14px; }
+  .hadran-classroom__header { gap: 10px; }
+  .hadran-classroom__class { order: 1; flex-basis: 100%; }
+}
+
+.hadran-classroom.hadran-classroom__header { min-height: auto; }

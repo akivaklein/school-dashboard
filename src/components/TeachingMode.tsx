@@ -1,3 +1,4 @@
+import TeachingPointActions from './TeachingPointActions'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import playSound from '../utils/playSound'
 import { getStaffNameOptions, resolveActorName, resolveStudentClassIds, studentBelongsToClass } from './dashboardData'
@@ -34,23 +35,6 @@ function readTeachingModeScopeState(): { scopeType?: string; scopeValue?: string
   }
 }
 
-const BEHAVIORS_POSITIVE = [
-  { id: 'p1', label: 'Appropriate appearance', points: 1 },
-  { id: 'p2', label: 'On-time to class', points: 2 },
-  { id: 'p3', label: 'Ignored peer misbehavior', points: 2 },
-  { id: 'p4', label: 'Major appropriate behavior', points: 3 },
-  { id: 'p5', label: 'Completed homework', points: 2 },
-  { id: 'p6', label: 'Helped a classmate', points: 2 },
-]
-
-const BEHAVIORS_NEGATIVE = [
-  { id: 'n1', label: 'Speaking without permission', points: -1 },
-  { id: 'n2', label: 'Off-task behavior', points: -1 },
-  { id: 'n3', label: 'Noncompliance', points: -1 },
-  { id: 'n4', label: 'Disruptive behavior', points: -1 },
-  { id: 'n5', label: 'Disrespect', points: -2 },
-  { id: 'n6', label: 'Physical aggression', points: -3 },
-]
 
 export default function TeachingMode({
   students,
@@ -72,6 +56,8 @@ export default function TeachingMode({
   persistStudentFields,
   persistStudentFieldsBulk,
   recordStudentPointsAction,
+  restrictedToolbar = null,
+  restrictedPresence = null,
   canViewEntireSchool = false,
   assignedStudentIds = [],
   assignmentPeriods = {},
@@ -213,7 +199,7 @@ export default function TeachingMode({
   // One physical-presence key per date/period, independent of which scope/roster filter is
   // currently selected — otherwise the same student could read "in class" in one scope and
   // "not in class" in another for the exact same moment.
-  const classroomSessionKey = buildClassroomSessionKey({
+  const classroomSessionKey = restrictedPresence?.sessionKey ?? buildClassroomSessionKey({
     periodId: selectedPeriod || currentInstructionalPeriod?.id || null,
   })
   // Canonical id -> student map built from the fullest available roster so every scope
@@ -544,6 +530,18 @@ export default function TeachingMode({
     const canonicalTargets = targetStudents.map(resolveCurrentStudent)
     const changedStudents = canonicalTargets.filter(student => getClassroomAttendanceStatus(student, classroomSessionKey) !== statusForStudent(student))
     if (changedStudents.length === 0) return true
+    if (restrictedPresence) {
+      const results = await Promise.all(changedStudents.map(student =>
+        restrictedPresence.save(student.id, statusForStudent(student)),
+      ))
+      if (results.some(result => !result)) {
+        setSaveErrorMessage('Unable to save classroom presence. Please try again.')
+        return false
+      }
+      setSaveErrorMessage('')
+      return true
+    }
+
 
     const previousLogsById = Object.fromEntries(changedStudents.map(student => [Number(student.id), student.classLog || []]))
     const updatesById = Object.fromEntries(changedStudents.map(student => [
@@ -711,6 +709,16 @@ export default function TeachingMode({
   async function confirmLeave() {
     const studentId = leavePopup
     if (!studentId) return
+    if (restrictedPresence) {
+      const saved = await restrictedPresence.save(studentId, 'unmarked', leaveReason)
+      if (saved) {
+        setLeavePopup(null)
+        setSaveErrorMessage('')
+      } else {
+        setSaveErrorMessage('Unable to save classroom presence. Please try again.')
+      }
+      return
+    }
 
     const original = students.find(
       x => Number(x.id) === Number(studentId)
@@ -1435,6 +1443,7 @@ export default function TeachingMode({
       )}
 
       {/* Teaching Mode Header */}
+      {restrictedToolbar ?? (
       <div style={{
         background: '#ffffff',
         borderBottom: '1px solid #dde5ef',
@@ -1851,6 +1860,7 @@ export default function TeachingMode({
           </div>
         </div>
       </div>
+      )}
 
       {saveErrorMessage && (
         <div style={{
@@ -2128,147 +2138,7 @@ export default function TeachingMode({
               </div>
             </div>
 
-            <div style={{ overflowY: 'auto', padding: 18 }}>
-              <div style={{
-                fontSize: 12,
-                fontWeight: 900,
-                color: '#334155',
-                textTransform: 'uppercase',
-                letterSpacing: '0.06em',
-                marginBottom: 9
-              }}>
-                Quick Points
-              </div>
-
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-                gap: 8,
-                marginBottom: 20
-              }}>
-                {[1, 2, 5, 10].map(amount => (
-                  <button
-                    key={amount}
-                    onClick={() => applyToSelected(amount, `Quick +${amount}`)}
-                    style={{
-                      padding: '12px 8px',
-                      borderRadius: 10,
-                      border: '1px solid #b9d7c2',
-                      background: '#f4faf6',
-                      color: '#274c33',
-                      cursor: 'pointer',
-                      fontSize: 14,
-                      fontWeight: 900
-                    }}
-                  >
-                    +{amount}
-                  </button>
-                ))}
-              </div>
-
-              <div style={{
-                fontSize: 12,
-                fontWeight: 900,
-                color: '#2f5d3b',
-                textTransform: 'uppercase',
-                letterSpacing: '0.06em',
-                marginBottom: 9
-              }}>
-                Praise & Responsibilities
-              </div>
-
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(205px, 1fr))',
-                gap: 8,
-                marginBottom: 20
-              }}>
-                {BEHAVIORS_POSITIVE.map(b => (
-                  <button
-                    key={b.id}
-                    onClick={() => applyToSelected(b.points, b.label)}
-                    style={{
-                      padding: '11px 12px',
-                      borderRadius: 10,
-                      border: '1px solid #b9d7c2',
-                      background: '#f4faf6',
-                      color: '#274c33',
-                      cursor: 'pointer',
-                      textAlign: 'left',
-                      fontSize: 12,
-                      fontWeight: 700,
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      gap: 8
-                    }}
-                  >
-                    <span>{b.label}</span>
-                    <span>+{b.points}</span>
-                  </button>
-                ))}
-
-                <button
-                  onClick={() => applyToSelected(10, 'Bonus')}
-                  style={{
-                    padding: '11px 12px',
-                    borderRadius: 10,
-                    border: '1px solid #b9d7c2',
-                    background: '#eef7f1',
-                    color: '#274c33',
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                    fontSize: 12,
-                    fontWeight: 800,
-                    display: 'flex',
-                    justifyContent: 'space-between'
-                  }}
-                >
-                  <span>Bonus</span>
-                  <span>+10</span>
-                </button>
-              </div>
-
-              <div style={{
-                fontSize: 12,
-                fontWeight: 900,
-                color: '#8f3a50',
-                textTransform: 'uppercase',
-                letterSpacing: '0.06em',
-                marginBottom: 9
-              }}>
-                Behavior Deductions
-              </div>
-
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(205px, 1fr))',
-                gap: 8
-              }}>
-                {BEHAVIORS_NEGATIVE.map(b => (
-                  <button
-                    key={b.id}
-                    onClick={() => applyToSelected(b.points, b.label)}
-                    style={{
-                      padding: '11px 12px',
-                      borderRadius: 10,
-                      border: '1px solid #fecaca',
-                      background: '#fff7f7',
-                      color: '#881337',
-                      cursor: 'pointer',
-                      textAlign: 'left',
-                      fontSize: 12,
-                      fontWeight: 700,
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      gap: 8
-                    }}
-                  >
-                    <span>{b.label}</span>
-                    <span>{b.points}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
+                <TeachingPointActions onApply={applyToSelected} />
 
             <div style={{
               padding: '12px 18px',
@@ -2429,8 +2299,9 @@ export default function TeachingMode({
                       padding: '2px 7px',
                       borderRadius: 999,
                     }}>{inClass ? '✅ In Class' : `□ ${unavailableReason}`}</span>
-                    {inClass && s.dailyStatus === 'late' && <button onClick={e => { e.stopPropagation(); setLateClassPopup(s.id); setLateClassStaffSearch(''); setLateClassStaffId(''); setLateClassNote(''); setLateClassApproval('approved') }} style={{ padding: '2px 6px', borderRadius: 14, border: '1px solid #e8d7b6', background: '#fbf7ef', color: '#8a6428', fontSize: 9, fontWeight: 600, cursor: 'pointer' }}>⏰ Arrived Late</button>}
+                    {!restrictedToolbar && inClass && s.dailyStatus === 'late' && <button onClick={e => { e.stopPropagation(); setLateClassPopup(s.id); setLateClassStaffSearch(''); setLateClassStaffId(''); setLateClassNote(''); setLateClassApproval('approved') }} style={{ padding: '2px 6px', borderRadius: 14, border: '1px solid #e8d7b6', background: '#fbf7ef', color: '#8a6428', fontSize: 9, fontWeight: 600, cursor: 'pointer' }}>⏰ Arrived Late</button>}
                   </div>
+                  {(!restrictedToolbar || restrictedPresence) && (
                   <div
                     onClick={async e => {
                       e.stopPropagation()
@@ -2454,6 +2325,7 @@ export default function TeachingMode({
                   >
                     <div style={{ position: 'absolute', top: 2, left: inClass ? 20 : 2, width: 18, height: 18, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
                   </div>
+                  )}
                 </div>
               </div>
             )
