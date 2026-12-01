@@ -51,6 +51,7 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
   const [students, setStudents] = useState<Student[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [pointError, setPointError] = useState('')
   useEffect(() => {
     let current = true
     void supabase.rpc('teacher_classroom_roster', { p_class_id: classId }).then(({ data, error }) => {
@@ -93,6 +94,7 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
 
   async function recordStudentPointsAction(action: PointAction) {
     if (!session || sessionBusy) return false
+    setPointError('')
     const params = {
       p_session_id: session.id,
       p_interval: session.interval,
@@ -108,7 +110,14 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
       result = await supabase.rpc('teacher_classroom_interval_points', params)
     }
     const { data, error } = result
-    if (error) return false
+    if (error) {
+      if (error.code === '22023' && error.message === 'The student does not have enough points.') {
+        setPointError('A student did not have enough points for this deduction. Their balance and interval count did not change.')
+      } else if (error.message === 'The classroom interval changed. Refresh and try again.') {
+        setPointError(error.message)
+      }
+      return false
+    }
     if (Number.isFinite(data?.interval_deductions)) {
       setIntervalCounts(previous => ({
         ...previous,
@@ -175,7 +184,7 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
 
   return (
     <TeachingMode
-      restrictedToolbar={toolbar}
+      restrictedToolbar={<>{toolbar}{pointError && <p role="alert">{pointError}</p>}</>}
       restrictedIntervalCounts={intervalCounts}
       restrictedPresence={sessionKey ? { sessionKey, save: setClassroomPresence } : null}
       students={students}

@@ -32,7 +32,7 @@ Deno.serve(async request => {
   if (!supabaseUrl || !serviceRoleKey || (!resendApiKey && !connextApiKey)) return response({ error: 'Reminder server configuration is incomplete.' }, 500)
 
   const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } })
-  const consequences = { sent: 0, failed: 0 }
+  const consequences = { sent: 0, failed: 0, providerFailures: {} as Record<string, number> }
   if (resendApiKey && fromEmail) {
     const { data, error } = await admin.rpc('claim_classroom_consequence_deliveries', { p_sender: fromEmail })
     if (error) {
@@ -45,7 +45,12 @@ Deno.serve(async request => {
           const result = await admin.rpc('complete_classroom_consequence_delivery', { p_id: delivery.id, p_provider_id: providerId })
           if (result.error) throw new Error('Unable to complete classroom consequence delivery')
           consequences.sent += 1
-        } catch {
+        } catch (error) {
+          const status = error instanceof Error && /^Resend returned ([1-5][0-9]{2})$/.exec(error.message)
+          if (status) {
+            const code = status[1]
+            consequences.providerFailures[code] = (consequences.providerFailures[code] ?? 0) + 1
+          }
           // The database lease expires. A replay uses the same payload and Resend key.
           consequences.failed += 1
         }
