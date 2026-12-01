@@ -1,3 +1,4 @@
+import { sendConsequenceEmail, type ConsequenceDelivery } from './classroomConsequences.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { buildEmailHtml, buildEmailSubject, buildSmsText, getNotificationTime, isEmailEligible, isReadyToSend, isSmsEligible, providerFailureMessage, type ReminderTask } from './logic.ts'
 
@@ -31,6 +32,26 @@ Deno.serve(async request => {
   if (!supabaseUrl || !serviceRoleKey || (!resendApiKey && !connextApiKey)) return response({ error: 'Reminder server configuration is incomplete.' }, 500)
 
   const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } })
+  const consequences = { sent: 0, failed: 0 }
+  if (resendApiKey && fromEmail) {
+    const { data, error } = await admin.rpc('claim_classroom_consequence_deliveries', { p_sender: fromEmail })
+    if (error) {
+      console.error('Unable to claim classroom consequences:', error.code)
+      consequences.failed += 1
+    } else {
+      await Promise.all(((data ?? []) as ConsequenceDelivery[]).map(async delivery => {
+        try {
+          const providerId = await sendConsequenceEmail(delivery, resendApiKey)
+          const result = await admin.rpc('complete_classroom_consequence_delivery', { p_id: delivery.id, p_provider_id: providerId })
+          if (result.error) throw new Error('Unable to complete classroom consequence delivery')
+          consequences.sent += 1
+        } catch {
+          // The database lease expires. A replay uses the same payload and Resend key.
+          consequences.failed += 1
+        }
+      }))
+    }
+  }
   const now = new Date()
   const { data, error } = await admin
     .from('student_tasks')
@@ -111,5 +132,5 @@ Deno.serve(async request => {
     }
   }
 
-  return response(summary)
+  return response({ ...summary, classroomConsequences: consequences })
 })

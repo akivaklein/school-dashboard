@@ -117,6 +117,7 @@ try {
   psql(read('20261201134000_classroom_presence_establish_arrival.sql'))
   psql(read('20261201152000_classroom_presence_confirm_return.sql'))
   psql(read('20261201161000_classroom_presence_period_leave.sql'))
+  psql(read('20261201181500_classroom_interval_consequences.sql'))
   assert.equal(tokenStoreSchema(), originalTokenStoreSchema)
   psql(`
     set role service_role;
@@ -238,6 +239,72 @@ try {
   asUser(register, "select public.redeem_store_purchase_tx(1, 5, 'Register', 'register', 'register-test-key');")
   assert.equal(psql('select token_balance from public.students where id = 1;'), '15')
   assert.equal(psql('select stock from public.store_items where id = 5;'), '3')
+  psql(`
+    set role service_role;
+    select public.save_dashboard_classroom_account('${teacherA}', 'teacher', 'Teacher A', true, '{}', '{a}', null);
+  `)
+  psql(`update public.user_roles set role='admin' where user_id='${principal}';`)
+  const sessionAction = action => `public.teacher_classroom_session('${action}', 'a', '${session}')`
+  const session = asUser(teacherA, "select public.teacher_classroom_session('start','a')->>'id';")
+  const intervalCounts = `public.teacher_classroom_interval_counts('${session}')`
+  const queued = 'select count(*) from teacher_classroom_private.consequence_deliveries;'
+  const scopedDeduct = (interval, requestId, student = 1) => `public.teacher_classroom_interval_points(
+    '${session}', ${interval}, '${requestId}', 'a', ${student}, -1, 'Off-task behavior', 1
+  )`
+  const request = n => `30000000-0000-4000-8000-${String(n).padStart(12,'0')}`
+  const claim = "public.claim_classroom_consequence_deliveries('Fixture <test@example.test>')"
+  const service = statement => psql('set role service_role; ' + statement)
+  const balance = () => Number(psql('select token_balance from public.students where id=1;'))
+  assert.equal(asUser(teacherA, "select public.teacher_classroom_session('current')->>'interval';"), '1')
+  assert.equal(asUser(teacherA, `select ${intervalCounts};`), '{}')
+  asUser(teacherA, assertDenied(`perform ${scopedDeduct(1, request(90), 2)}`))
+  asUser(teacherA, assertDenied("insert into public.classroom_consequence_recipients values ('forbidden@example.test')"))
+  assert.equal(asUser(teacherA, 'select count(*) from public.classroom_consequence_recipients;'), '0')
+  asUser(teacherA, assertDenied(`perform ${claim}`))
+  for (let n = 1; n <= 5; n++) {
+    assert.equal(asUser(teacherA, `select ${scopedDeduct(1, request(n))}->>'interval_deductions';`), String(n))
+  }
+  assert.equal(psql(queued), '0')
+  const threshold = scopedDeduct(1, request(6))
+  assert.equal(asUser(teacherA, `select ${threshold}->>'interval_deductions';`), '6')
+  assert.equal(psql(queued), '1')
+  assert.equal(service(`select count(*) from ${claim};`), '0')
+  asUser(principal, "insert into public.classroom_consequence_recipients values ('first@example.test'), ('second@example.test');")
+  assert.equal(asUser(teacherA, 'select count(*) from public.classroom_consequence_recipients;'), '0')
+  const firstDelivery = service(`select id from ${claim} where recipients=array['first@example.test','second@example.test']
+    and payload->>'count'='6' and jsonb_array_length(payload->'deductions')=6;`)
+  assert.match(firstDelivery, /^[a-f0-9-]{36}$/)
+  assert.equal(service(`select count(*) from ${claim};`), '0')
+  // Simulate loss of the provider response. The next claim must keep the same ID and recipients.
+  asUser(principal, "delete from public.classroom_consequence_recipients where email='first@example.test';")
+  psql("update teacher_classroom_private.consequence_deliveries set claimed_at=now()-interval '3 minutes';")
+  assert.equal(service(`select id from ${claim} where recipients=array['first@example.test','second@example.test'];`), firstDelivery)
+  service(`select public.complete_classroom_consequence_delivery('${firstDelivery}', 'fixture-delivery-one');`)
+  for (const n of [7,8]) {
+    asUser(teacherA, `select ${scopedDeduct(1, request(n))};`)
+  }
+  const beforeReplay = balance()
+  asUser(teacherA, `select ${threshold};`)
+  assert.equal(balance(), beforeReplay)
+  assert.equal(psql(queued), '1')
+  assert.equal(service(`select count(*) from ${claim};`), '0')
+  assert.equal(asUser(teacherA, `select ${sessionAction('next')}->>'interval';`), '2')
+  assert.equal(asUser(teacherA, `select ${intervalCounts};`), '{}')
+  assert.equal(psql(`select count(*) from public.points_events where metadata->>'classroomSessionId'='${session}' and metadata->>'classroomInterval'='1';`), '8')
+  for (let n = 9; n <= 14; n++) asUser(teacherA, `select ${scopedDeduct(2, request(n))};`)
+  assert.equal(psql(queued), '2')
+  assert.equal(balance(), 1)
+  assert.equal(asUser(teacherA, "select token_balance from public.teacher_classroom_roster('a') where student_id=1;"), '1')
+  assert.equal(asUser(principal, 'select token_balance from public.students where id=1;'), '1')
+  const secondDelivery = service(`select id from ${claim} where recipients=array['second@example.test'] and payload->>'interval'='2';`)
+  assert.match(secondDelivery, /^[a-f0-9-]{36}$/)
+  assert.notEqual(secondDelivery, firstDelivery)
+  service(`select public.complete_classroom_consequence_delivery('${secondDelivery}', 'fixture-delivery-two');`)
+  assert.equal(asUser(teacherA, `select ${sessionAction('finish')};`), '')
+  const freshSession = asUser(teacherA, "select public.teacher_classroom_session('start','a')->>'id';")
+  assert.notEqual(freshSession, session)
+  assert.equal(asUser(teacherA, `select public.teacher_classroom_interval_counts('${freshSession}');`), '{}')
+  assert.equal(psql("select count(*) from teacher_classroom_private.consequence_deliveries where sent_at is not null;"), '2')
   console.log('Teacher classroom PostgreSQL checks passed.')
 } finally {
   run(['rm', '-f', container])

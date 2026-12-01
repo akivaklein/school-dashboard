@@ -57,6 +57,7 @@ export default function TeachingMode({
   persistStudentFieldsBulk,
   recordStudentPointsAction,
   restrictedToolbar = null,
+  restrictedIntervalCounts = null,
   restrictedPresence = null,
   canViewEntireSchool = false,
   assignedStudentIds = [],
@@ -2193,7 +2194,7 @@ export default function TeachingMode({
               isInSchool(s) && (s.status === 'therapy' || s.status === 'with-bt')
             const currentLocationStatus = getCurrentLocationStatus(s)
             const withStaffObj = s.withStaff ? STAFF.find(st => st.id === s.withStaff) : null
-            const thisIntervalReminders = intervalReminders[s.id] || 0
+            const thisIntervalReminders = (restrictedIntervalCounts ?? intervalReminders)[s.id] || 0
             const unavailableReason =
               attendanceStatus === 'not-arrived' ? 'Not Arrived' :
               attendanceStatus === 'unconfirmed' ? 'Not Confirmed' :
@@ -2287,6 +2288,9 @@ export default function TeachingMode({
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
                   <span style={S.badge('#92400e', '#fef3c7')}>{s.points} pts</span>
+                  {restrictedIntervalCounts && <span style={S.badge(thisIntervalReminders >= 6 ? '#9f1239' : '#334155', '#f1f5f9')}>
+                    {thisIntervalReminders} / 6 interval deductions
+                  </span>}
                   {s.reminders > 0 && <span style={S.badge('#9f1239', '#fee2e2')}>⚠️ {s.reminders}</span>}
                 </div>
 

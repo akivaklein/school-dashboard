@@ -1,3 +1,4 @@
+import ClassroomConsequenceRecipients from './ClassroomConsequenceRecipients'
 import { classroomUsernameFromEmail, normalizeClassroomUsername } from '../utils/registerIdentity'
 import { useEffect, useMemo, useState } from 'react'
 import './MyClassroom.css'
@@ -295,6 +296,7 @@ export default function SetupAccountsSection({
                       <div style={{ fontSize: 12, color: '#52667e', marginBottom: 14 }}>
                         Manage account status, invitations, division scope, and access controls.
                       </div>
+                      {actorRole === 'admin' && <ClassroomConsequenceRecipients />}
 
                       <div style={{ marginBottom: 12, borderRadius: 8, padding: '8px 10px', border: '1px solid #bbf7d0', background: '#f0fdf4', color: '#166534', fontSize: 12, fontWeight: 700 }}>
                         {INVITES_READY_MESSAGE}
