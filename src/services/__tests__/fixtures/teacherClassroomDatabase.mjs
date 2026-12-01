@@ -114,6 +114,7 @@ try {
   `)
   const originalTokenStoreSchema = tokenStoreSchema()
   psql(read('20261124222000_teacher_classroom_access.sql'))
+  psql(read('20261201134000_classroom_presence_establish_arrival.sql'))
   assert.equal(tokenStoreSchema(), originalTokenStoreSchema)
   psql(`
     set role service_role;
@@ -132,10 +133,12 @@ try {
   assert.equal(asUser(teacherA, 'select class_id from public.teacher_classroom_classes();'), 'a')
   assert.equal(asUser(teacherB, 'select class_id from public.teacher_classroom_classes();'), 'b')
   const classroomSession = "(select session_key from public.teacher_classroom_roster('a') where student_id = 1)"
-  psql("update public.students set status = 'present', daily_status = 'present', departure_details = null where id = 1;")
+  psql("update public.students set status = 'not-arrived', daily_status = 'not-arrived', departure_details = null where id = 1;")
   assert.equal(asUser(teacherA,
     `select public.teacher_classroom_set_presence('a', 1, ${classroomSession}, 'present')->'classLog'->0->>'classroomStatus';`),
     'present')
+  assert.equal(asUser(teacherA, "select daily_status from public.teacher_classroom_roster('a') where student_id = 1;"), 'present')
+  assert.equal(psql("select daily_status || ':' || status from public.students where id = 1;"), 'present:present')
   asUser(teacherA, assertDenied(
     `perform public.teacher_classroom_set_presence('a', 2, ${classroomSession}, 'present')`
   ))
@@ -154,15 +157,15 @@ try {
     `select public.teacher_classroom_set_presence('a', 1, ${classroomSession}, 'unmarked', 'therapy')->>'status';`),
     'therapy')
   assert.equal(psql("select string_agg(entry->>'type', ',' order by ordinal) from public.students cross join lateral jsonb_array_elements(class_log) with ordinality as log(entry, ordinal) where id = 1;"),
-    'classroom-attendance,out,classroom-attendance')
+    'attendance-update,classroom-attendance,out,classroom-attendance')
   assert.equal(asUser(teacherA,
     `select public.teacher_classroom_set_presence('a', 1, ${classroomSession}, 'present')->'classLog'->(-1)->>'classroomStatus';`),
     'present')
   assert.equal(psql(`select string_agg(entry->>'type', ',' order by ordinal)
     from public.students cross join lateral jsonb_array_elements(class_log) with ordinality as log(entry, ordinal)
-    where id = 1;`), 'classroom-attendance,out,classroom-attendance,classroom-attendance')
+    where id = 1;`), 'attendance-update,classroom-attendance,out,classroom-attendance,classroom-attendance')
   assert.equal(psql(`select count(*) from public.students cross join lateral jsonb_array_elements(class_log) entry
-    where id = 1 and entry->>'staffId' = '${teacherA}' and entry->>'staffName' = 'Teacher A';`), '4')
+    where id = 1 and entry->>'staffId' = '${teacherA}' and entry->>'staffName' = 'Teacher A';`), '5')
   assert.equal(asUser(teacherA, "select student_id from public.teacher_classroom_roster('a') order by student_id;"), '1\n3')
   assert.equal(asUser(teacherA, "select student_id from public.teacher_classroom_roster('b');"), '')
   assert.equal(asUser(teacherB, "select student_id from public.teacher_classroom_roster('b');"), '2')

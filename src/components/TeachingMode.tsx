@@ -2185,6 +2185,7 @@ export default function TeachingMode({
             const isSelected = selected.includes(s.id)
             const vip = isVIP(s)
             const inClass = isStudentInClass(s)
+            const canMarkInClass = restrictedPresence?.canMarkPresent?.(s) ?? isInSchool(s)
             const attendanceStatus = getDailyAttendanceStatus(s)
             const isAbsent = isOutOfSchool(s)
             const isPulledOut =
@@ -2306,21 +2307,23 @@ export default function TeachingMode({
                     onClick={async e => {
                       e.stopPropagation()
                       if (!inClass) {
-                        if (!isInSchool(s)) {
+                        if (!canMarkInClass) {
                           // Explain why the switch didn't move instead of silently no-op'ing.
-                          setSaveErrorMessage(`${s.name} must be marked present on School Day before they can be added to class.`)
+                          setSaveErrorMessage(restrictedPresence
+                            ? `${s.name} is recorded as off campus and cannot be marked in class.`
+                            : `${s.name} must be marked present on School Day before they can be added to class.`)
                           return
                         }
                         await saveClassroomAttendance([s], () => 'present')
                         return
                       }
-                      if (getCurrentLocationStatus(s) === 'present') {
+                      if (restrictedPresence || getCurrentLocationStatus(s) === 'present') {
                         openLeavePopupForStudent(s)
                         return
                       }
                       await saveClassroomAttendance([s], () => 'unmarked')
                     }}
-                    title={inClass ? 'Mark student as leaving class' : (isInSchool(s) ? 'Return student to class' : `Not available — ${s.name} is not currently on campus`)}
+                    title={inClass ? 'Mark student as leaving class' : (canMarkInClass ? 'Return student to class' : `Not available — ${s.name} is not currently on campus`)}
                     style={{ width: 40, height: 22, borderRadius: 11, background: inClass ? '#56765f' : '#d1d5db', position: 'relative', cursor: 'pointer', transition: 'background 0.2s', flexShrink: 0 }}
                   >
                     <div style={{ position: 'absolute', top: 2, left: inClass ? 20 : 2, width: 18, height: 18, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />

@@ -98,6 +98,8 @@ export default function SetupSchoolStructureSection({
   const [addToClass, setAddToClass] = useState('')
   const [studentSearch, setStudentSearch] = useState('')
   const [classSearch, setClassSearch] = useState('')
+  const [savingClass, setSavingClass] = useState(false)
+  const [classSaveError, setClassSaveError] = useState('')
   const [classViewFilter, setClassViewFilter] = useState('all')
   const [assignmentError, setAssignmentError] = useState('')
 
@@ -117,11 +119,16 @@ export default function SetupSchoolStructureSection({
     const q = studentSearch.trim().toLowerCase()
     return activeClassStudents.filter(s => {
       const classId = studentClassMap[s.id] || ''
-      if (!matchesClassAssignmentFilter(s.id, classId, classViewFilter, instructionalGroupMemberships)) return false
+      if (classViewFilter.startsWith('roster:')) {
+        const selectedClassId = classViewFilter.slice('roster:'.length)
+        if (classId !== selectedClassId && !(additionalClassIdsByStudent[s.id] ?? []).includes(selectedClassId)) return false
+      } else if (!matchesClassAssignmentFilter(s.id, classId, classViewFilter, instructionalGroupMemberships)) {
+        return false
+      }
       if (q && !s.name.toLowerCase().includes(q)) return false
       return true
     })
-  }, [activeClassStudents, studentClassMap, studentSearch, classViewFilter, instructionalGroupMemberships])
+  }, [activeClassStudents, studentClassMap, studentSearch, classViewFilter, instructionalGroupMemberships, additionalClassIdsByStudent])
 
   function toggleStudent(id: number) {
     setSelectedStudents(prev => {
@@ -164,6 +171,7 @@ export default function SetupSchoolStructureSection({
   }
 
   const resetClassForm = () => {
+    setClassSaveError('')
     setClassForm({
       name: '',
       grade: '',
@@ -175,6 +183,7 @@ export default function SetupSchoolStructureSection({
   }
 
   const startEditClass = (cls: SchoolClass) => {
+    setClassSaveError('')
     setEditingClassId(cls.id)
     setClassForm({
       name: cls.name,
@@ -185,7 +194,7 @@ export default function SetupSchoolStructureSection({
     setShowClassEditor(true)
   }
 
-  const handleSaveClass = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSaveClass = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 
     const name = classForm.name.trim()
@@ -193,9 +202,25 @@ export default function SetupSchoolStructureSection({
     const teacher = classForm.teacher.trim()
     const divisionKey = classForm.divisionKey || defaultDivisionKey
 
-    if (!name || !grade) return
+    if (!name || savingClass) return
 
-    const classId = editingClassId || `class-${Date.now()}`
+    const classId = editingClassId || `class-${crypto.randomUUID()}`
+    const savedClass = { id: classId, name, grade, teacher, divisionKey }
+    setClassSaveError('')
+    if (onSaveClass) {
+      setSavingClass(true)
+      try {
+        if (!await onSaveClass(savedClass)) {
+          setClassSaveError('Unable to save this class. Please try again.')
+          return
+        }
+      } catch {
+        setClassSaveError('Unable to save this class. Please try again.')
+        return
+      } finally {
+        setSavingClass(false)
+      }
+    }
 
     if (editingClassId) {
       setSchoolClasses(previous =>
@@ -206,19 +231,10 @@ export default function SetupSchoolStructureSection({
         )
       )
     } else {
-      setSchoolClasses(previous => [
-        ...previous,
-        {
-          id: classId,
-          name,
-          grade,
-          teacher,
-          divisionKey,
-        },
-      ])
+      setSchoolClasses(previous => previous.some(item => item.id === classId)
+        ? previous.map(item => item.id === classId ? savedClass : item)
+        : [...previous, savedClass])
     }
-
-    if (onSaveClass) onSaveClass({ id: classId, name, grade, teacher, divisionKey })
 
     setShowClassEditor(false)
     setEditingClassId(null)
@@ -309,7 +325,7 @@ export default function SetupSchoolStructureSection({
             <input
               value={classForm.grade}
               onChange={event => setClassForm(previous => ({ ...previous, grade: event.target.value }))}
-              placeholder="Grade"
+              placeholder="Grade (optional)"
               spellCheck
               lang="en"
               style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #dce4ed' }}
@@ -332,7 +348,8 @@ export default function SetupSchoolStructureSection({
               ))}
             </select>
             <div style={{ display: 'flex', gap: 8 }}>
-              <button type="submit" style={{ ...S.btn('primary'), padding: '8px 12px', fontSize: 12 }}>{editingClassId ? 'Save Class' : 'Create Class'}</button>
+              <button type="submit" disabled={savingClass || !classForm.name.trim()} style={{ ...S.btn('primary'), padding: '8px 12px', fontSize: 12 }}>{savingClass ? 'Saving…' : editingClassId ? 'Save Class' : 'Create Class'}</button>
+              {classSaveError && <span role="alert" style={{ color: '#9f1239', fontSize: 12 }}>{classSaveError}</span>}
               <button type="button" onClick={() => setShowClassEditor(false)} style={{ ...S.btn('ghost'), padding: '8px 12px', fontSize: 12 }}>Cancel</button>
             </div>
           </form>
@@ -347,6 +364,13 @@ export default function SetupSchoolStructureSection({
                 <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>{cls.grade && cls.grade !== cls.name ? `${cls.grade}${cls.teacher ? ' · ' : ''}` : ''}{cls.teacher || (cls.grade ? '' : 'Grade pending')}</div>
                 <div style={{ fontSize: 11, color: '#4f6687', marginTop: 4 }}>{schoolDivisions[cls.divisionKey]?.label || 'Division pending'} · {activeClassStudents.filter(student => studentClassMap[student.id] === cls.id || (additionalClassIdsByStudent[student.id] || []).includes(cls.id)).length} active students</div>
               </div>
+              <button onClick={() => {
+                setClassViewFilter(`roster:${cls.id}`)
+                setStudentSearch('')
+                setSelectedStudents(new Set())
+                setAddToClass(cls.id)
+                document.getElementById('student-class-assignments')?.scrollIntoView({ block: 'start' })
+              }} style={S.btn('ghost')}>Manage Students</button>
               <button onClick={() => startEditClass(cls)} style={{ border: '1px solid #dbe7f1', background: '#f8fbff', color: '#31506f', borderRadius: 8, padding: '7px 10px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
                 Edit
               </button>
@@ -419,9 +443,9 @@ export default function SetupSchoolStructureSection({
       </div>
 
       {/* Student Assignment Panel */}
-      {students?.length > 0 && (
+      {(students.length > 0 || classViewFilter.startsWith('roster:')) && (
         <div style={S.card}>
-          <div style={{ fontSize: 17, fontWeight: 900, color: '#223046', marginBottom: 6 }}>Student Class Assignments</div>
+          <div id="student-class-assignments" style={{ fontSize: 17, fontWeight: 900, color: '#223046', marginBottom: 6 }}>Student Class Assignments</div>
           <div style={{ fontSize: 12, color: '#64748b', marginBottom: 14 }}>
             The dropdown on each row switches a student's primary/homeroom class. Period-based Math, Reading, and other instructional groups are managed in Periods & Instructional Groups; this view filter includes those persisted memberships.
           </div>
@@ -437,6 +461,7 @@ export default function SetupSchoolStructureSection({
             <select value={classViewFilter} onChange={e => setClassViewFilter(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #dce4ed', fontSize: 12 }}>
               <option value="all">All classes</option>
               <optgroup label="Homerooms">
+                {schoolClasses.map(c => <option key={c.id} value={`roster:${c.id}`}>{c.name} roster</option>)}
                 {schoolClasses.map(c => <option key={c.id} value={`homeroom:${c.id}`}>{c.name}</option>)}
               </optgroup>
               <optgroup label="Instructional Groups">
