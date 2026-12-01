@@ -97,6 +97,7 @@ export default function SetupSchoolStructureSection({
   const [moveToClass, setMoveToClass] = useState('')
   const [addToClass, setAddToClass] = useState('')
   const [studentSearch, setStudentSearch] = useState('')
+  const [classSearch, setClassSearch] = useState('')
   const [classViewFilter, setClassViewFilter] = useState('all')
   const [assignmentError, setAssignmentError] = useState('')
 
@@ -108,15 +109,19 @@ export default function SetupSchoolStructureSection({
     setStudentClassMap(next)
   }, [studentClassOverrides])
 
+  const activeClassStudents = useMemo(
+    () => students.filter(student => student.is_active !== false && !student.archived_at),
+    [students],
+  )
   const filteredStudents = useMemo(() => {
     const q = studentSearch.trim().toLowerCase()
-    return (students || []).filter(s => {
+    return activeClassStudents.filter(s => {
       const classId = studentClassMap[s.id] || ''
       if (!matchesClassAssignmentFilter(s.id, classId, classViewFilter, instructionalGroupMemberships)) return false
       if (q && !s.name.toLowerCase().includes(q)) return false
       return true
     })
-  }, [students, studentClassMap, studentSearch, classViewFilter, instructionalGroupMemberships])
+  }, [activeClassStudents, studentClassMap, studentSearch, classViewFilter, instructionalGroupMemberships])
 
   function toggleStudent(id: number) {
     setSelectedStudents(prev => {
@@ -333,13 +338,14 @@ export default function SetupSchoolStructureSection({
           </form>
         )}
 
+        <input aria-label="Search classes" placeholder="Search by class, grade, or teacher" value={classSearch} onChange={event => setClassSearch(event.target.value)} style={{ boxSizing: 'border-box', width: '100%', padding: '8px 10px', marginBottom: 10, border: '1px solid #dbe4ef', borderRadius: 8 }} />
         <div style={{ display: 'grid', gap: 8 }}>
-          {schoolClasses.map(cls => (
+          {schoolClasses.filter(cls => `${cls.name} ${cls.grade} ${cls.teacher}`.toLowerCase().includes(classSearch.trim().toLowerCase())).map(cls => (
             <div key={cls.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '10px 12px', border: '1px solid #e2e8f0', borderRadius: 10, background: '#fff' }}>
               <div>
                 <div style={{ fontWeight: 800, color: '#223046', fontSize: 13 }}>{cls.name}</div>
                 <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>{cls.grade && cls.grade !== cls.name ? `${cls.grade}${cls.teacher ? ' · ' : ''}` : ''}{cls.teacher || (cls.grade ? '' : 'Grade pending')}</div>
-                <div style={{ fontSize: 11, color: '#4f6687', marginTop: 4 }}>{schoolDivisions[cls.divisionKey]?.label || 'Division pending'}</div>
+                <div style={{ fontSize: 11, color: '#4f6687', marginTop: 4 }}>{schoolDivisions[cls.divisionKey]?.label || 'Division pending'} · {activeClassStudents.filter(student => studentClassMap[student.id] === cls.id || (additionalClassIdsByStudent[student.id] || []).includes(cls.id)).length} active students</div>
               </div>
               <button onClick={() => startEditClass(cls)} style={{ border: '1px solid #dbe7f1', background: '#f8fbff', color: '#31506f', borderRadius: 8, padding: '7px 10px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
                 Edit

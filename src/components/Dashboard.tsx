@@ -70,7 +70,7 @@ import {
   type Todo,
 } from '../services/todosService'
 import { listStudentTasks, type StudentTask } from '../services/studentTasksService'
-import StudentTasksTab from './StudentTasksTab'
+import StudentTasksTab, { StudentTasksDashboard } from './StudentTasksTab'
 import {
   listTeachingActions,
   createTeachingAction,
@@ -1699,6 +1699,7 @@ export default function Dashboard({ teacherUser, onTeacherSessionLogout }: Dashb
   }, [studentsLoaded])
 
   const [setupTab, setSetupTab] = useState('assignments')
+  const [showAdminTasks, setShowAdminTasks] = useState(false)
   const [setupAssignmentError, setSetupAssignmentError] = useState<string | null>(null)
   const [setupPerson, setSetupPerson] = useState('Rabbi Klein')
   const [setupAssignments, setSetupAssignments] = useState<Record<string, { periods: Record<number, Array<number | string>>; caseload: Array<number | string> }>>(() => {
@@ -4076,6 +4077,19 @@ export default function Dashboard({ teacherUser, onTeacherSessionLogout }: Dashb
             {' > '}
             {(page === 'teaching-mode' && teachingMode) ? 'Teaching Mode' : (pageLabelById[page] || page)}
           </div>
+        )}
+        {(effectiveRole === 'admin' || effectiveRole === 'principal') && (
+          <nav aria-label="Admin shortcuts" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+            <button style={S.btn('ghost')} onClick={() => { navigateToPage('setup'); setSetupTab('accounts') }}>Users</button>
+            <button style={S.btn('ghost')} onClick={() => navigateToPage('students')}>Students</button>
+            <button style={S.btn('ghost')} onClick={() => { navigateToPage('setup'); setSetupTab('classes-divisions') }}>Manage Classes</button>
+            <button style={S.btn('ghost')} onClick={() => navigateToPage('attendance')}>Attendance</button>
+            <button style={S.btn('ghost')} aria-expanded={showAdminTasks} onClick={() => setShowAdminTasks(previous => !previous)}>Tasks / Reminders</button>
+            <button style={S.btn('ghost')} onClick={() => openTeachingMode()}>Teaching Mode</button>
+          </nav>
+        )}
+        {showAdminTasks && (effectiveRole === 'admin' || effectiveRole === 'principal') && (
+          <StudentTasksDashboard tasks={studentTasks} students={activeStudents} openStudent={openStudent} S={S} />
         )}
         {(!isSetupCenterPage || showGlobalTopControls) && (
           <div style={{ marginBottom: isSetupCenterPage ? 8 : 14, display: 'flex', justifyContent: isSetupCenterPage ? 'flex-end' : 'space-between', alignItems: isSetupCenterPage ? 'center' : 'flex-start', gap: 12, flexWrap: 'wrap' }}>

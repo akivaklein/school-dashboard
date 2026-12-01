@@ -1,3 +1,4 @@
+import { classroomUsernameFromEmail, normalizeClassroomUsername } from '../utils/registerIdentity'
 import { useEffect, useMemo, useState } from 'react'
 import './MyClassroom.css'
 import { buildStaffAccountData, getStaffAccountStatus, normalizeStaffRoles } from '../services/staffService'
@@ -58,7 +59,17 @@ export default function SetupAccountsSection({
   const [inviteEmail, setInviteEmail] = useState<Record<string, string>>({})
   const [inviteBanner, setInviteBanner] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
   const [managedUsers, setManagedUsers] = useState<ManagedDashboardUser[]>([])
+  const [userSearch, setUserSearch] = useState('')
+  const [userRole, setUserRole] = useState('')
+  const [userClass, setUserClass] = useState('')
   const [classOptions, setClassOptions] = useState<{ id: string; name: string }[]>([])
+  const visibleUsers = managedUsers.filter(user => {
+    const query = userSearch.trim().toLowerCase()
+    const signIn = classroomUsernameFromEmail(user.email || '') || user.email || ''
+    return (!userRole || user.role === userRole)
+      && (!userClass || user.classIds?.includes(userClass))
+      && `${user.displayName || ''} ${signIn}`.toLowerCase().includes(query)
+  })
   const [loadingManagedUsers, setLoadingManagedUsers] = useState(false)
   const [classroomPassword, setClassroomPassword] = useState('')
   const [creatingAccount, setCreatingAccount] = useState(false)
@@ -168,9 +179,11 @@ export default function SetupAccountsSection({
     setCreatingAccount(true)
     try {
       if (isClassroomRole(inviteDraft.role)) {
+        const username = normalizeClassroomUsername(inviteDraft.email)
+        if (!username) throw new Error('Enter a username of 3–40 letters, numbers, spaces, hyphens, or underscores.')
         await createClassroomUser({
           displayName: inviteDraft.displayName.trim(),
-          username: inviteDraft.email,
+          username,
           password: classroomPassword,
           role: inviteDraft.role,
           classIds: inviteDraft.classIds,
@@ -315,7 +328,7 @@ export default function SetupAccountsSection({
 
                       <div style={{ border: '1px solid #dbe5f0', borderRadius: 10, padding: 12, background: '#fbfdff', marginBottom: 14 }}>
                         <div style={{ fontSize: 14, fontWeight: 900, color: '#102a43', marginBottom: 8 }}>Add User</div>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(160px, 1fr) minmax(180px, 1fr) minmax(130px, 160px) auto', gap: 8, alignItems: 'center', marginBottom: 10 }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: 8, alignItems: 'center', marginBottom: 10 }}>
                           <input value={inviteDraft.displayName} onChange={event => setInviteDraft(previous => ({ ...previous, displayName: event.target.value }))} placeholder="Name" spellCheck lang="en" style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #dce4ed', fontSize: 12 }} />
                           <input value={inviteDraft.email} onChange={event => setInviteDraft(previous => ({ ...previous, email: event.target.value }))} placeholder={isClassroomRole(inviteDraft.role) ? 'Username' : 'Email'} spellCheck={false} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #dce4ed', fontSize: 12 }} />
                           <select value={inviteDraft.role} onChange={event => updateInviteDraftRole(event.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #dce4ed', fontSize: 12, background: '#fff' }}>
@@ -334,8 +347,15 @@ export default function SetupAccountsSection({
             </button>
                         </div>
                         {isClassroomRole(inviteDraft.role) && (
-                          <ClassroomAccessPicker classes={classOptions} selected={inviteDraft.classIds} onChange={classIds => setInviteDraft(previous => ({ ...previous, classIds }))} />
+                          <>
+                            <div style={{ marginBottom: 8, fontSize: 12, color: '#475569' }}>
+                              Sign-in username: <strong>{normalizeClassroomUsername(inviteDraft.email) || 'Enter a username above'}</strong>
+                            </div>
+                            <ClassroomAccessPicker classes={classOptions} selected={inviteDraft.classIds} onChange={classIds => setInviteDraft(previous => ({ ...previous, classIds }))} />
+                          </>
                         )}
+                        <details style={{ marginTop: 10 }}>
+                          <summary style={{ cursor: 'pointer', color: '#475569', fontSize: 12 }}>Advanced permissions</summary>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8 }}>
                           {PERMISSION_SECTIONS.map(section => (
                             <label key={section.key} style={{ display: 'grid', gap: 3, fontSize: 10, color: '#64748b', fontWeight: 800 }}>
@@ -346,6 +366,7 @@ export default function SetupAccountsSection({
                             </label>
                           ))}
                         </div>
+                        </details>
                       </div>
 
                       <div style={{ border: '1px solid #dbe5f0', borderRadius: 10, padding: 12, background: '#fff', marginBottom: 14 }}>
@@ -354,11 +375,36 @@ export default function SetupAccountsSection({
                           <button onClick={loadManagedUsers} style={{ ...S.btn('ghost'), padding: '5px 10px', fontSize: 11 }}>{loadingManagedUsers ? 'Loading...' : 'Refresh'}</button>
                         </div>
                         <div style={{ display: 'grid', gap: 8 }}>
-                          {managedUsers.map(user => (
-                            <div key={user.id} style={{ border: '1px solid #eef2f7', borderRadius: 9, padding: 10, display: 'grid', gap: 8 }}>
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8, marginBottom: 4 }}>
+                            <input placeholder="Search users" aria-label="Search users" value={userSearch} onChange={event => setUserSearch(event.target.value)} />
+                            <select aria-label="Filter users by role" value={userRole} onChange={event => setUserRole(event.target.value)}>
+                              <option value="">All roles</option>
+                              <option value="admin">Admin</option>
+                              <option value="principal">Principal</option>
+                              <option value="teacher">Teacher</option>
+                              <option value="rebbe">Rebbe</option>
+                              <option value="register">Register</option>
+                              <option value="support_staff">Support staff</option>
+                            </select>
+                            <select aria-label="Filter users by class" value={userClass} onChange={event => setUserClass(event.target.value)}>
+                              <option value="">All classes</option>
+                              {classOptions.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
+                            </select>
+                          </div>
+                          {visibleUsers.map(user => (
+                            <details key={user.id} style={{ border: '1px solid #dbe5f0', borderRadius: 9, padding: 12 }}>
+                              <summary style={{ cursor: 'pointer', color: '#102a43', fontSize: 13 }}>
+                                <strong>{user.displayName || 'Unnamed user'}</strong>
+                                {' · '}{classroomUsernameFromEmail(user.email || '') || user.email || 'No sign-in identifier'}
+                                {' · '}{user.role.replace('_', ' ')}
+                                {' · '}{user.active ? 'Active' : 'Inactive'}
+                                {isClassroomRole(user.role) && (' · ' + ((user.classIds ?? []).map(id => classOptions.find(option => option.id === id)?.name ?? id).join(', ') || 'No classes'))}
+                                <span style={{ float: 'right', fontWeight: 700, color: '#315c82' }}>Edit</span>
+                              </summary>
+                              <div style={{ marginTop: 12, display: 'grid', gap: 8 }}>
                               <div style={{ display: 'grid', gridTemplateColumns: 'minmax(150px, 1fr) minmax(170px, 1fr) minmax(120px, 150px) auto auto', gap: 8, alignItems: 'center' }}>
                                 <input value={user.displayName} onChange={event => patchManagedUser(user.id, { displayName: event.target.value })} style={{ padding: '7px 9px', borderRadius: 7, border: '1px solid #dce4ed', fontSize: 12 }} />
-                                <div style={{ fontSize: 12, color: '#475569', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user.email || 'No email'}</div>
+                                <div style={{ fontSize: 12, color: '#475569', overflow: 'hidden', textOverflow: 'ellipsis' }}>{classroomUsernameFromEmail(user.email || '') || user.email || 'No sign-in identifier'}</div>
                                 <select value={user.role} onChange={event => patchManagedUser(user.id, { role: event.target.value, permissions: defaultPermissionsForRole(event.target.value) })} style={{ padding: '7px 9px', borderRadius: 7, border: '1px solid #dce4ed', fontSize: 12, background: '#fff' }}>
                                   <option value="admin">Admin</option>
                                   <option value="principal">Principal</option>
@@ -373,6 +419,8 @@ export default function SetupAccountsSection({
                               {isClassroomRole(user.role) && (
                                 <ClassroomAccessPicker classes={classOptions} selected={user.classIds ?? []} onChange={classIds => patchManagedUser(user.id, { classIds })} />
                               )}
+                              <details>
+                                <summary style={{ cursor: 'pointer', color: '#475569', fontSize: 12 }}>Advanced permissions</summary>
                               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 7 }}>
                                 {PERMISSION_SECTIONS.map(section => (
                                   <label key={section.key} style={{ display: 'grid', gap: 3, fontSize: 10, color: '#64748b', fontWeight: 800 }}>
@@ -383,10 +431,12 @@ export default function SetupAccountsSection({
                                   </label>
                                 ))}
                               </div>
+                              </details>
                               <div style={{ fontSize: 10.5, color: '#94a3b8' }}>Created {formatDate(user.createdAt || undefined)} · Last sign-in {formatDate(user.lastSignInAt || undefined)} · Deactivation preserves history.</div>
-                            </div>
+                              </div>
+                            </details>
                           ))}
-                          {!managedUsers.length && <div style={{ color: '#94a3b8', fontSize: 12 }}>{loadingManagedUsers ? 'Loading users...' : 'No secure users loaded yet.'}</div>}
+                          {!visibleUsers.length && <div style={{ color: '#64748b', fontSize: 12 }}>{loadingManagedUsers ? 'Loading users…' : 'No matching users.'}</div>}
                         </div>
                       </div>
 

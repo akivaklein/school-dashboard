@@ -175,11 +175,12 @@ try {
     asUser(teacherA, `select public.teacher_classroom_adjust_points('a', ${studentId}, 1, 'Quick +1', true, 2);`)
   }
   asUser(teacherA, "select public.teacher_classroom_adjust_points('a', 1, 2, 'Completed homework', true, 1);")
-  asUser(teacherA, "select public.teacher_classroom_adjust_points('a', 1, -3, 'Physical aggression', true, 1);")
+  assert.equal(asUser(teacherA, "select public.teacher_classroom_adjust_points('a', 1, -3, 'Physical aggression', true, 1)->>'next_reminders';"), '1')
   assert.equal(psql(`select string_agg(student_id || ':' || points_delta || ':' || event_type || ':' || reason, ',' order by id)
     from public.points_events where source_page = 'teaching' and staff_id = '${teacherA}';`),
     '1:1:award:Quick +1,3:1:award:Quick +1,1:2:award:Completed homework,1:-3:deduction:Physical aggression')
   assert.equal(psql('select reminders from public.students where id = 1;'), '1')
+  assert.equal(asUser(teacherA, "select reminders from public.teacher_classroom_roster('a') where student_id = 1;"), '1')
   assert.equal(asUser(teacherA, "select public.teacher_classroom_adjust_points('a', 1, 5, 'Participation')->>'next_points';"), '15')
   assert.equal(asUser(teacherB, "select public.teacher_classroom_adjust_points('b', 2, -2, 'Class adjustment')->>'next_points';"), '10')
   asUser(teacherA, assertDenied("perform public.teacher_classroom_adjust_points('a', 2, 7, 'Wrong student')"))

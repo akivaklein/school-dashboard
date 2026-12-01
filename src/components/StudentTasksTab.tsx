@@ -289,8 +289,14 @@ export default function StudentTasksTab({ studentId, tasks, setTasks, userName, 
 
 export function StudentTasksDashboard({ tasks, students, openStudent, S }: { tasks: StudentTask[]; students: StudentRef[]; openStudent: (student: StudentRef, tab?: string) => void; S: StyleApi }) {
   const now = new Date()
+  const [search, setSearch] = useState('')
   const studentById = new Map(students.map(student => [Number(student.id), student]))
-  const openTasks = tasks.filter(task => !task.completed_at && !task.skipped_at && studentById.has(Number(task.student_id)))
+  const query = search.trim().toLowerCase()
+  const openTasks = tasks.filter(task => {
+    const student = studentById.get(Number(task.student_id))
+    return !task.completed_at && !task.skipped_at && student
+      && `${student.name} ${task.title}`.toLowerCase().includes(query)
+  })
   const todayLimit = now.getTime() + 60 * 60 * 1000
   const groups = [
     { label: 'Needs Attention', tasks: openTasks.filter(task => getStudentTaskStatus(task, now) === 'Due') },
@@ -304,7 +310,8 @@ export function StudentTasksDashboard({ tasks, students, openStudent, S }: { tas
 
   return <div style={{ ...S.card, borderRadius: 12, padding: 20, marginBottom: 20 }}>
     <div style={{ marginBottom: 14 }}><div style={{ fontSize: 17, color: '#102a43', fontWeight: 800 }}>Reminders / Tasks</div><div style={{ fontSize: 12, color: '#64748b', marginTop: 3 }}>Student tasks that still need attention</div></div>
-    {visibleGroups.length === 0 && <div style={{ color: '#64748b', fontSize: 13 }}>No open student tasks.</div>}
+    {visibleGroups.length === 0 && <div style={{ color: '#64748b', fontSize: 13 }}>{query ? 'No matching open tasks.' : 'No open student tasks.'}</div>}
+    <input aria-label="Search open tasks" placeholder="Search by student or task" value={search} onChange={event => setSearch(event.target.value)} style={{ boxSizing: 'border-box', width: '100%', padding: '8px 10px', marginBottom: 10, border: '1px solid #dbe4ef', borderRadius: 8 }} />
     {visibleGroups.map(group => <div key={group.label} style={{ marginBottom: 12 }}><div style={{ fontSize: 11, fontWeight: 800, color: group.label === 'Overdue' ? '#9f1239' : '#475569', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 5 }}>{groupIcon[group.label]} {group.label}</div>{group.tasks.map(task => { const student = studentById.get(Number(task.student_id)); return <button key={task.id} onClick={() => student && openStudent(student, 'tasks')} style={{ width: '100%', textAlign: 'left', display: 'flex', justifyContent: 'space-between', gap: 10, padding: '8px 0', border: 'none', borderTop: '1px solid #eef2f6', background: 'transparent', cursor: 'pointer' }}><span style={{ minWidth: 0 }}><strong style={{ display: 'block', color: '#263241', fontSize: 12 }}>{student?.name || 'Student'} · {task.title}{isRecurring(task) ? ' 🔁' : ''}</strong><span style={{ color: '#64748b', fontSize: 11 }}>{formatDue(task)}</span></span><span style={statusStyle(getStudentTaskStatus(task, now), S)}>{statusIcon(getStudentTaskStatus(task, now))} {getStudentTaskStatus(task, now)}</span></button> })}</div>)}
   </div>
 }

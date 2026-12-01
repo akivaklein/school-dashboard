@@ -80,8 +80,12 @@ function GrantedClass({ classId, toolbar }: { classId: string; toolbar: React.Re
       p_bulk_selection_size: action.metadata.bulkSelectionSize,
     })
     if (error) return false
+    if (!data || !Number.isFinite(data.next_reminders)) {
+      setRosterVersion(version => version + 1)
+      return true
+    }
     setStudents(previous => previous.map(student => student.id === action.studentId
-      ? { ...student, points: data.next_points, token_balance: data.next_points }
+      ? { ...student, points: data.next_points, token_balance: data.next_points, reminders: data.next_reminders }
       : student))
     return true
   }
