@@ -701,7 +701,7 @@ export default function TeachingMode({
 
   function openLeavePopupForStudent(s) {
     setLeavePopup(s.id)
-    setLeaveReason('therapy')
+    setLeaveReason(restrictedPresence ? '' : 'therapy')
     setLeaveStaffSearch('')
     setLeaveStaffId('')
   }
@@ -710,6 +710,7 @@ export default function TeachingMode({
     const studentId = leavePopup
     if (!studentId) return
     if (restrictedPresence) {
+      if (!leaveReason) return
       const saved = await restrictedPresence.save(studentId, 'unmarked', leaveReason)
       if (saved) {
         setLeavePopup(null)
@@ -1119,7 +1120,7 @@ export default function TeachingMode({
               )}
               <div style={{ display: 'flex', gap: 8 }}>
                 <button onClick={() => setLeavePopup(null)} style={{ ...S.btn('ghost'), flex: 1 }}>Cancel</button>
-                <button onClick={confirmLeave} style={{ ...S.btn('primary'), flex: 1 }}>Confirm</button>
+                <button disabled={Boolean(restrictedPresence) && !leaveReason} onClick={confirmLeave} style={{ ...S.btn('primary'), flex: 1 }}>Confirm</button>
               </div>
             </div>
           </div>
