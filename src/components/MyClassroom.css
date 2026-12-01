@@ -143,3 +143,13 @@
 }
 
 .hadran-classroom.hadran-classroom__header { min-height: auto; }
+
+.hadran-classroom__ready {
+  max-width: 440px;
+  padding: 22px;
+  border: 1px solid #dde5ef;
+  border-radius: 14px;
+  background: #fff;
+}
+.hadran-classroom__ready p { margin: 6px 0 18px; color: #52657b; }
+.hadran-classroom button.hadran-classroom__finish { border-color: #315f91; color: #244e7a; }

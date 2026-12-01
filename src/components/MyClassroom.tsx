@@ -35,7 +35,13 @@ type Student = {
 }
 type PointAction = { studentId: number; pointsDelta: number; reason: string; metadata: { bulkSelectionSize: number } }
 
-function GrantedClass({ classId, toolbar }: { classId: string; toolbar: React.ReactNode }) {
+function GrantedClass({ classId, toolbar, active, onStart, className }: {
+  classId: string
+  toolbar: React.ReactNode
+  active: boolean
+  onStart: () => void
+  className: string
+}) {
   const [sessionKey, setSessionKey] = useState('')
   const [rosterVersion, setRosterVersion] = useState(0)
   const presencePending = useRef(new Set<number>())
@@ -91,7 +97,7 @@ function GrantedClass({ classId, toolbar }: { classId: string; toolbar: React.Re
   }
 
   async function setClassroomPresence(studentId: number, status: 'present' | 'unmarked', reason?: string) {
-    if (presencePending.current.has(studentId)) return true
+    if (presencePending.current.has(studentId)) return false
     presencePending.current.add(studentId)
     try {
       const { data, error } = await supabase.rpc('teacher_classroom_set_presence', {
@@ -105,6 +111,10 @@ function GrantedClass({ classId, toolbar }: { classId: string; toolbar: React.Re
         setRosterVersion(version => version + 1)
         return false
       }
+      if (data.sessionKey && data.sessionKey !== sessionKey) {
+        setSessionKey(data.sessionKey)
+        setRosterVersion(version => version + 1)
+      }
       setStudents(previous => previous.map(student => student.id === studentId
         ? { ...student, status: data.status, dailyStatus: data.dailyStatus ?? student.dailyStatus,
           departureDetails: typeof data.departed === 'boolean' ? (data.departed ? true : null) : student.departureDetails,
@@ -115,6 +125,20 @@ function GrantedClass({ classId, toolbar }: { classId: string; toolbar: React.Re
       presencePending.current.delete(studentId)
     }
   }
+
+  if (!active) return (
+    <main className="hadran-classroom">
+      {toolbar}
+      <section className="hadran-classroom__content">
+        <div className="hadran-classroom__ready">
+          <h2>{className}</h2>
+          {error ? <p role="alert">{error}</p> :
+            <p>{loading ? 'Loading students…' : `${students.length} ${students.length === 1 ? 'student' : 'students'}`}</p>}
+          <button className="hadran-classroom__primary" type="button" disabled={loading || Boolean(error)} onClick={onStart}>Start Class</button>
+        </div>
+      </section>
+    </main>
+  )
 
   if (loading || error || students.length === 0) return (
     <>{toolbar}<p role={error ? 'alert' : 'status'}>{error || (loading ? 'Loading roster…' : 'No active students in this class.')}</p></>
@@ -150,6 +174,8 @@ function GrantedClass({ classId, toolbar }: { classId: string; toolbar: React.Re
 export default function MyClassroom({ onLogout }: { onLogout: () => Promise<void> }) {
   const [classes, setClasses] = useState<Classroom[] | null>(null)
   const [classId, setClassId] = useState('')
+  const [active, setActive] = useState(false)
+  const selectedClass = classes?.find(item => item.class_id === classId)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -168,18 +194,26 @@ export default function MyClassroom({ onLogout }: { onLogout: () => Promise<void
       {Boolean(classes?.length) && (
         <label className="hadran-classroom__class">
           Class
-          <select value={classId} onChange={event => setClassId(event.target.value)}>
+          <select value={classId} disabled={active} onChange={event => setClassId(event.target.value)}>
             <option value="">Choose a class</option>
             {classes?.map(item => <option key={item.class_id} value={item.class_id}>{item.class_name}</option>)}
           </select>
         </label>
       )}
+      {active && <button className="hadran-classroom__finish" type="button" onClick={() => setActive(false)}>Finish Class</button>}
       <button className="hadran-classroom__signout" type="button" onClick={() => void onLogout()}>Sign out</button>
     </header>
   )
 
-  return classId ? <GrantedClass key={classId} classId={classId} toolbar={toolbar} /> : (
-    <main>
+  return selectedClass ? <GrantedClass
+    key={`${classId}:${active}`}
+    classId={classId}
+    className={selectedClass.class_name}
+    toolbar={toolbar}
+    active={active}
+    onStart={() => setActive(true)}
+  /> : (
+    <main className="hadran-classroom">
       {toolbar}
       {error && <p role="alert">{error}</p>}
       {classes === null && !error && <p role="status">Loading classes…</p>}

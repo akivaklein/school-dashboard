@@ -116,6 +116,7 @@ try {
   psql(read('20261124222000_teacher_classroom_access.sql'))
   psql(read('20261201134000_classroom_presence_establish_arrival.sql'))
   psql(read('20261201152000_classroom_presence_confirm_return.sql'))
+  psql(read('20261201161000_classroom_presence_period_leave.sql'))
   assert.equal(tokenStoreSchema(), originalTokenStoreSchema)
   psql(`
     set role service_role;
@@ -173,6 +174,19 @@ try {
   psql("update public.students set daily_status = 'unknown', status = 'unknown' where id = 1;")
   assert.equal(asUser(teacherA, `select ${markInClass}->>'dailyStatus';`), 'present')
   assert.equal(asUser(teacherA, "select daily_status || ':' || status from public.teacher_classroom_roster('a') where student_id = 1;"), 'present:present')
+  const sessionDate = psql("select split_part(teacher_classroom_private.presence_session_key(statement_timestamp()), ':', 1);")
+  assert.match(sessionDate, /^\d{4}-\d{2}-\d{2}$/)
+  const previousPeriod = `'${sessionDate}:fixture-previous-period'`
+  psql(`update public.students set class_log = class_log || jsonb_build_array(jsonb_build_object(
+    'type', 'classroom-attendance', 'classroomSessionKey', ${previousPeriod}, 'classroomStatus', 'present'
+  )) where id = 1;`)
+  const leaveAfterRollover = `public.teacher_classroom_set_presence('a', 1, ${previousPeriod}, 'unmarked', 'other')`
+  assert.equal(asUser(teacherA, `select ${leaveAfterRollover}->'classLog'->(-1)->>'classroomStatus';`), 'unmarked')
+  assert.equal(asUser(teacherA, `select class_log->(-1)->>'classroomStatus' from public.teacher_classroom_roster('a') where student_id=1;`), 'unmarked')
+  const afterLeaveCount = psql('select jsonb_array_length(class_log) from public.students where id=1;')
+  assert.throws(() => asUser(teacherA, `select ${leaveAfterRollover};`), /The classroom period changed/)
+  assert.equal(psql('select jsonb_array_length(class_log) from public.students where id=1;'), afterLeaveCount)
+  assert.equal(asUser(teacherA, `select ${markInClass}->'classLog'->(-1)->>'classroomStatus';`), 'present')
   assert.equal(asUser(teacherA, "select student_id from public.teacher_classroom_roster('a') order by student_id;"), '1\n3')
   assert.equal(asUser(teacherA, "select student_id from public.teacher_classroom_roster('b');"), '')
   assert.equal(asUser(teacherB, "select student_id from public.teacher_classroom_roster('b');"), '2')
