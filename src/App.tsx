@@ -333,9 +333,12 @@ function App() {
         )}
 
         <div style={{ marginBottom: 10 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 5 }}>{isRegisterLogin ? 'Register name' : 'Email'}</div>
+          <div style={{ fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 5 }}>{isRegisterLogin ? 'Register name' : authMode === 'sign-in' ? 'Email or username' : 'Email'}</div>
           <input
-            type={isRegisterLogin ? 'text' : 'email'}
+            type={isRegisterLogin || authMode === 'sign-in' ? 'text' : 'email'}
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
             value={email}
             onChange={event => setEmail(event.target.value)}
             placeholder={isRegisterLogin ? 'Canteen Register 1' : 'Email or username'}
