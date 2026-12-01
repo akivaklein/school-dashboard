@@ -115,6 +115,7 @@ try {
   const originalTokenStoreSchema = tokenStoreSchema()
   psql(read('20261124222000_teacher_classroom_access.sql'))
   psql(read('20261201134000_classroom_presence_establish_arrival.sql'))
+  psql(read('20261201152000_classroom_presence_confirm_return.sql'))
   assert.equal(tokenStoreSchema(), originalTokenStoreSchema)
   psql(`
     set role service_role;
@@ -148,11 +149,6 @@ try {
   assert.throws(() => asUser(teacherA,
     `select public.teacher_classroom_set_presence('a', 1, ${classroomSession}, 'unmarked');`),
   /A leave reason is required/)
-  psql("update public.students set daily_status = 'absent' where id = 1;")
-  assert.throws(() => asUser(teacherA,
-    `select public.teacher_classroom_set_presence('a', 1, ${classroomSession}, 'present');`),
-  /The student must be on campus/)
-  psql("update public.students set daily_status = 'present' where id = 1;")
   assert.equal(asUser(teacherA,
     `select public.teacher_classroom_set_presence('a', 1, ${classroomSession}, 'unmarked', 'therapy')->>'status';`),
     'therapy')
@@ -166,6 +162,17 @@ try {
     where id = 1;`), 'attendance-update,classroom-attendance,out,classroom-attendance,classroom-attendance')
   assert.equal(psql(`select count(*) from public.students cross join lateral jsonb_array_elements(class_log) entry
     where id = 1 and entry->>'staffId' = '${teacherA}' and entry->>'staffName' = 'Teacher A';`), '5')
+  psql(`update public.students set daily_status = 'left-early', status = 'off-campus',
+    departure_details = '{"timeDeparted":"11:00"}'::jsonb,
+    class_log = class_log || '[{"type":"departure-details","time":"11:00"}]'::jsonb where id = 1;`)
+  const markInClass = `public.teacher_classroom_set_presence('a', 1, ${classroomSession}, 'present')`
+  assert.equal(asUser(teacherA, `select ${markInClass}->>'departed';`), 'false')
+  assert.equal(psql("select daily_status || ':' || status || ':' || (departure_details is null)::text || ':' || (late_details is null)::text from public.students where id = 1;"), 'present:present:true:true')
+  assert.equal(psql("select count(*) from public.students cross join lateral jsonb_array_elements(class_log) e where id = 1 and e->>'type' = 'departure-details';"), '1')
+  assert.equal(psql("select count(*) from public.students cross join lateral jsonb_array_elements(class_log) e where id = 1 and e->>'type' = 'departure-cleared';"), '1')
+  psql("update public.students set daily_status = 'unknown', status = 'unknown' where id = 1;")
+  assert.equal(asUser(teacherA, `select ${markInClass}->>'dailyStatus';`), 'present')
+  assert.equal(asUser(teacherA, "select daily_status || ':' || status from public.teacher_classroom_roster('a') where student_id = 1;"), 'present:present')
   assert.equal(asUser(teacherA, "select student_id from public.teacher_classroom_roster('a') order by student_id;"), '1\n3')
   assert.equal(asUser(teacherA, "select student_id from public.teacher_classroom_roster('b');"), '')
   assert.equal(asUser(teacherB, "select student_id from public.teacher_classroom_roster('b');"), '2')

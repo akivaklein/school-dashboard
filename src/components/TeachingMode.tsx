@@ -2184,8 +2184,8 @@ export default function TeachingMode({
             const s = resolveCurrentStudent(rawStudent)
             const isSelected = selected.includes(s.id)
             const vip = isVIP(s)
-            const inClass = isStudentInClass(s)
-            const canMarkInClass = restrictedPresence?.canMarkPresent?.(s) ?? isInSchool(s)
+            const inClass = isStudentInClass(s) && (!restrictedPresence || getCurrentLocationStatus(s) === 'present')
+            const canMarkInClass = Boolean(restrictedPresence) || isInSchool(s)
             const attendanceStatus = getDailyAttendanceStatus(s)
             const isAbsent = isOutOfSchool(s)
             const isPulledOut =
@@ -2309,9 +2309,7 @@ export default function TeachingMode({
                       if (!inClass) {
                         if (!canMarkInClass) {
                           // Explain why the switch didn't move instead of silently no-op'ing.
-                          setSaveErrorMessage(restrictedPresence
-                            ? `${s.name} is recorded as off campus and cannot be marked in class.`
-                            : `${s.name} must be marked present on School Day before they can be added to class.`)
+                          setSaveErrorMessage(`${s.name} must be marked present on School Day before they can be added to class.`)
                           return
                         }
                         await saveClassroomAttendance([s], () => 'present')

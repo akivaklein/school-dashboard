@@ -33,14 +33,6 @@ type Student = {
   departureDetails: true | null
   classLog: PresenceEntry[]
 }
-function canMarkClassroomPresent(student: Student) {
-  const attendance = (student.dailyStatus ?? '').trim().toLowerCase()
-  const location = (student.status ?? '').trim().toLowerCase()
-  return !student.departureDetails
-    && ['', 'not-arrived', 'unconfirmed', 'unknown', 'present', 'late'].includes(attendance)
-    && ['', 'unknown', 'present', 'not-arrived', 'late', 'therapy', 'with-bt'].includes(location)
-}
-
 type PointAction = { studentId: number; pointsDelta: number; reason: string; metadata: { bulkSelectionSize: number } }
 
 function GrantedClass({ classId, toolbar }: { classId: string; toolbar: React.ReactNode }) {
@@ -114,7 +106,9 @@ function GrantedClass({ classId, toolbar }: { classId: string; toolbar: React.Re
         return false
       }
       setStudents(previous => previous.map(student => student.id === studentId
-        ? { ...student, status: data.status, dailyStatus: data.dailyStatus ?? student.dailyStatus, classLog: data.classLog }
+        ? { ...student, status: data.status, dailyStatus: data.dailyStatus ?? student.dailyStatus,
+          departureDetails: typeof data.departed === 'boolean' ? (data.departed ? true : null) : student.departureDetails,
+          classLog: data.classLog }
         : student))
       return true
     } finally {
@@ -129,7 +123,7 @@ function GrantedClass({ classId, toolbar }: { classId: string; toolbar: React.Re
   return (
     <TeachingMode
       restrictedToolbar={toolbar}
-      restrictedPresence={sessionKey ? { sessionKey, save: setClassroomPresence, canMarkPresent: canMarkClassroomPresent } : null}
+      restrictedPresence={sessionKey ? { sessionKey, save: setClassroomPresence } : null}
       students={students}
       allStudents={students}
       assignedStudentIds={studentIds}
