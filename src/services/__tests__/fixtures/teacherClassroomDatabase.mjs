@@ -305,6 +305,69 @@ try {
   assert.notEqual(freshSession, session)
   assert.equal(asUser(teacherA, `select public.teacher_classroom_interval_counts('${freshSession}');`), '{}')
   assert.equal(psql("select count(*) from teacher_classroom_private.consequence_deliveries where sent_at is not null;"), '2')
+
+  // Apply the feature only to this disposable database, after legacy regression checks.
+  psql(read('20261203140000_class_behavior_options.sql'))
+  const option = asUser(teacherA, "select id from public.teacher_classroom_behavior_options('a') where label='Physical aggression';")
+  const otherOption = psql("select id from public.class_behavior_options where class_id='b' and label='Physical aggression';")
+  assert.equal(asUser(teacherB, "select count(*) from public.teacher_classroom_behavior_options('b');"), '0')
+  assert.match(option, /^[a-f0-9-]{36}$/)
+  assert.match(otherOption, /^[a-f0-9-]{36}$/)
+  assert.notEqual(option, otherOption)
+  assert.equal(asUser(teacherA, "select count(*) from public.teacher_classroom_behavior_options('b');"), '0')
+  assert.equal(asUser(teacherA, 'select count(*) from public.class_behavior_options;'), '0')
+  asUser(teacherA, "update public.class_behavior_options set enabled=false where class_id='a';")
+  assert.equal(asUser(teacherA, "select count(*) from public.teacher_classroom_behavior_options('a');"), '13')
+
+  const points = (n, amount, reason, manual, id = null, version = null, student = 1) =>
+    `public.teacher_classroom_record_points('${freshSession}',1,'${request(n)}','a',${student},
+      ${amount},'${reason}',1,${manual},${id ? "'"+id+"'" : 'null'},${version ?? 'null'})`
+  const apply = (action, property = 'interval_deductions') =>
+    asUser(teacherA, `select ${action}->>'${property}';`)
+  const rejected = (action, message) => assert.throws(() => apply(action), message)
+  const freshQueued = `select count(*) from teacher_classroom_private.consequence_deliveries where session_id='${freshSession}';`
+
+  const startingBalance = balance()
+  assert.equal(apply(points(31, 100, '', true), 'next_points'), String(startingBalance + 100))
+  assert.equal(apply(points(31, 100, '', true), 'next_points'), String(startingBalance + 100))
+  rejected(points(32, -10, '   ', true), /A reason is required/)
+  rejected(points(33, -3, 'Physical aggression', false, otherOption, 1), /Behavior options changed/)
+  rejected(points(34, 4, '', true, null, null, 2), /outside your classroom access/)
+  rejected(points(35, -3, 'Physical aggression', false), /Unknown Teaching Mode point action/)
+  assert.equal(asUser(principal, "select count(*) from public.class_behavior_options where class_id='a';"), '13')
+  const newPraise = asUser(principal, `insert into public.class_behavior_options
+    (class_id,label,points,sort_order) values ('a','Fixture praise',7,20) returning id;`)
+  assert.match(newPraise, /^[a-f0-9-]{36}$/)
+  assert.equal(asUser(teacherA, "select points from public.teacher_classroom_behavior_options('a') where label='Fixture praise';"), '7')
+  asUser(principal, assertDenied(`delete from public.class_behavior_options where id='${newPraise}'`))
+  const original = points(36, -3, 'Physical aggression', false, option, 1)
+  assert.equal(apply(original), '1')
+  asUser(principal, `update public.class_behavior_options set label='Aggression', points=-10 where id='${option}';`)
+  rejected(points(37, -3, 'Physical aggression', false, option, 1), /Behavior options changed/)
+  asUser(principal, `update public.class_behavior_options set enabled=false where id='${option}';`)
+  rejected(points(38, -10, 'Aggression', false, option, 2), /Behavior options changed/)
+  asUser(principal, `update public.class_behavior_options set enabled=true where id='${option}';`)
+  for (let n = 41; n <= 44; n++) {
+    assert.equal(apply(points(n, -10, 'Aggression', false, option, 4)), String(n - 39))
+  }
+  assert.equal(apply(points(45, -10, 'Manual correction', true)), '5')
+  assert.equal(psql(freshQueued), '0')
+  assert.equal(apply(points(46, -10, 'Aggression', false, option, 4)), '6')
+  assert.equal(psql(freshQueued), '1')
+  asUser(principal, `update public.class_behavior_options set archived_at=now(), enabled=false where id='${option}';`)
+  rejected(points(47, -10, 'Aggression', false, option, 4), /Behavior options changed/)
+  assert.equal(apply(original), '6')
+  assert.equal(psql(`select reason || ':' || points_delta from public.points_events
+    where metadata->>'classroomRequestId'='${request(36)}';`), 'Physical aggression:-3')
+  assert.equal(psql(`select event_type || ':' || reason || ':' || staff_id || ':' || (metadata->>'classId')
+    from public.points_events where metadata->>'classroomRequestId'='${request(45)}';`),
+  `adjustment:Manual correction:${teacherA}:a`)
+  assert.equal(asUser(teacherA, "select token_balance from public.teacher_classroom_roster('a') where student_id=1;"), String(balance()))
+  const beforeStorePurchase = balance()
+  asUser(register, "select public.redeem_store_purchase_tx(1, 5, 'Register', 'register', 'behavior-shared-balance');")
+  const itemCost = Number(psql('select cost from public.store_items where id=5;'))
+  assert.equal(balance(), beforeStorePurchase - itemCost)
+  assert.equal(asUser(teacherA, "select token_balance from public.teacher_classroom_roster('a') where student_id=1;"), String(balance()))
   console.log('Teacher classroom PostgreSQL checks passed.')
 } finally {
   run(['rm', '-f', container])

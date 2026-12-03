@@ -1,3 +1,4 @@
+import ClassBehaviorOptionsEditor from './ClassBehaviorOptionsEditor'
 import { useEffect, useMemo, useState } from 'react'
 import { CLASSES, DIVISIONS, CLASS_DIVISION } from './dashboardData'
 import { matchesClassAssignmentFilter } from '../utils/instructionalGroupUtils'
@@ -17,6 +18,7 @@ type SchoolDivision = {
 
 export default function SetupSchoolStructureSection({
   S,
+  canManageClassBehaviors = false,
   students = [],
   studentClassOverrides = {},
   onSaveAssignment = null as ((studentId: number, classId: string, divisionKey: string) => Promise<boolean>) | null,
@@ -353,6 +355,10 @@ export default function SetupSchoolStructureSection({
               <button type="button" onClick={() => setShowClassEditor(false)} style={{ ...S.btn('ghost'), padding: '8px 12px', fontSize: 12 }}>Cancel</button>
             </div>
           </form>
+        )}
+
+        {canManageClassBehaviors && showClassEditor && editingClassId && (
+          <ClassBehaviorOptionsEditor key={editingClassId} classId={editingClassId} cardStyle={S.card} buttonStyle={S.btn('ghost')} />
         )}
 
         <input aria-label="Search classes" placeholder="Search by class, grade, or teacher" value={classSearch} onChange={event => setClassSearch(event.target.value)} style={{ boxSizing: 'border-box', width: '100%', padding: '8px 10px', marginBottom: 10, border: '1px solid #dbe4ef', borderRadius: 8 }} />

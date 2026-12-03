@@ -50,6 +50,7 @@ function App() {
   const [authError, setAuthError] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [isRegisterLogin, setIsRegisterLogin] = useState(() => isTokenStoreLaunch())
   const [authMessage, setAuthMessage] = useState('')
   const [authActionBusy, setAuthActionBusy] = useState(false)
@@ -200,6 +201,7 @@ function App() {
 
   async function handleSignIn() {
     if (authActionBusy) return
+    setShowPassword(false)
     setAuthActionBusy(true)
     setAuthError('')
     setAuthMessage('')
@@ -349,16 +351,30 @@ function App() {
         {authMode === 'sign-in' && (
           <>
             <div style={{ marginBottom: 12 }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 5 }}>Password</div>
-              <input
-                type="password"
-                value={password}
-                onChange={event => setPassword(event.target.value)}
-                placeholder={isRegisterLogin ? '4-digit PIN' : 'Enter password'}
-                inputMode={isRegisterLogin ? 'numeric' : undefined}
-                maxLength={isRegisterLogin ? 4 : undefined}
-                style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', border: '1px solid #d8e1ec', borderRadius: 10, fontSize: 14 }}
-              />
+              <label htmlFor="secure-login-password" style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 5 }}>Password</label>
+              <div style={{ display: 'flex', alignItems: 'stretch', gap: 8 }}>
+                <input
+                  id="secure-login-password"
+                  type={!isRegisterLogin && showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={event => setPassword(event.target.value)}
+                  autoComplete={isRegisterLogin ? undefined : 'current-password'}
+                  placeholder={isRegisterLogin ? '4-digit PIN' : 'Enter password'}
+                  inputMode={isRegisterLogin ? 'numeric' : undefined}
+                  maxLength={isRegisterLogin ? 4 : undefined}
+                  style={{ flex: 1, minWidth: 0, boxSizing: 'border-box', padding: '10px 12px', border: '1px solid #d8e1ec', borderRadius: 10, fontSize: 14 }}
+                />
+                {!isRegisterLogin && (
+                  <button
+                    type="button"
+                    aria-controls="secure-login-password"
+                    onClick={() => setShowPassword(visible => !visible)}
+                    style={{ border: '1px solid #d8e1ec', borderRadius: 10, padding: '0 10px', background: '#fff', color: '#1e3a5f', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    {showPassword ? 'Hide password' : 'Show password'}
+                  </button>
+                )}
+              </div>
             </div>
 
             <button
@@ -369,13 +385,14 @@ function App() {
               {authActionBusy ? 'Signing In...' : 'Sign In'}
             </button>
 
-            <button onClick={() => { setIsRegisterLogin(prev => !prev); setEmail(''); setPassword(''); setAuthError(''); setAuthMessage('') }} style={{ marginTop: 10, border: 'none', background: 'transparent', color: '#1d4ed8', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+            <button onClick={() => { setIsRegisterLogin(prev => !prev); setEmail(''); setPassword(''); setShowPassword(false); setAuthError(''); setAuthMessage('') }} style={{ marginTop: 10, border: 'none', background: 'transparent', color: '#1d4ed8', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
               {isRegisterLogin ? 'Staff/admin sign in' : 'Canteen register sign in'}
             </button>
 
             {!isRegisterLogin && <button
               onClick={() => {
                 setAuthMode('forgot-password')
+                setShowPassword(false)
                 setAuthError('')
                 setAuthMessage('')
               }}

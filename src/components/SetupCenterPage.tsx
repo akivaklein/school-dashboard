@@ -292,6 +292,7 @@ export default function SetupCenterPage({
           {setupTab === 'classes-divisions' && (
             <SetupSchoolStructureSection
               S={S}
+              canManageClassBehaviors={role === 'admin' && Boolean(onSaveClass)}
               students={students}
               studentClassOverrides={studentClassOverrides}
               onSaveAssignment={onSaveStudentClassAssignment}

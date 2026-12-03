@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react'
+import { loadClassBehaviors, type ClassBehaviorOption, type ClassroomPointOption } from '../services/classBehaviorOptionsService'
+
 const BEHAVIORS_POSITIVE = [
   { id: 'p1', label: 'Appropriate appearance', points: 1 },
   { id: 'p2', label: 'On-time to class', points: 2 },
@@ -19,10 +22,52 @@ const BEHAVIORS_NEGATIVE = [
 export default function TeachingPointActions({
   onApply,
   disabled = false,
+  behaviorClassId = '',
 }: {
-  onApply: (points: number, reason: string) => void
+  onApply: (points: number, reason: string, option?: ClassroomPointOption) => Promise<boolean>
   disabled?: boolean
+  behaviorClassId?: string
 }) {
+  const [options, setOptions] = useState<ClassBehaviorOption[]>([])
+  const [loading, setLoading] = useState(Boolean(behaviorClassId))
+  const [error, setError] = useState('')
+  const [revision, setRevision] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [showManual, setShowManual] = useState(false)
+  const [direction, setDirection] = useState(1)
+  const [amount, setAmount] = useState('')
+  const [note, setNote] = useState('')
+  const manualAmount = Number(amount)
+  const validManual = Number.isInteger(manualAmount) && manualAmount > 0 && manualAmount <= 2147483647
+    && (direction > 0 || Boolean(note.trim()))
+
+  useEffect(() => {
+    if (!behaviorClassId) return
+    let active = true
+    void loadClassBehaviors(behaviorClassId, true).then(rows => {
+      if (active) setOptions(rows)
+    }).catch(error => {
+      if (active) setError(error.message)
+    }).finally(() => {
+      if (active) setLoading(false)
+    })
+    return () => { active = false }
+  }, [behaviorClassId, revision])
+
+  async function apply(points: number, reason: string, option?: ClassroomPointOption) {
+    if (busy) return
+    setBusy(true)
+    try {
+      await onApply(points, reason, option)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const positive = behaviorClassId ? options.filter(option => option.points > 0) : BEHAVIORS_POSITIVE
+  const negative = behaviorClassId ? options.filter(option => option.points < 0) : BEHAVIORS_NEGATIVE
+  const applyBehavior = (option: typeof positive[number]) =>
+    void apply(option.points, option.label, 'version' in option ? { behavior: option } : undefined)
   return (
     <div style={{ overflowY: 'auto', padding: 18 }}>
       <div style={{
@@ -45,9 +90,9 @@ export default function TeachingPointActions({
         {[1, 2, 5, 10].map(amount => (
           <button
       type="button"
-      disabled={disabled}
+      disabled={disabled || busy}
             key={amount}
-            onClick={() => onApply(amount, `Quick +${amount}`)}
+            onClick={() => void apply(amount, `Quick +${amount}`)}
             style={{
               padding: '12px 8px',
               borderRadius: 10,
@@ -63,6 +108,33 @@ export default function TeachingPointActions({
           </button>
         ))}
       </div>
+
+      {behaviorClassId && <section style={{ marginBottom: 20 }}>
+        <button type="button" aria-expanded={showManual} onClick={() => setShowManual(value => !value)}>Manual Points</button>
+        {showManual && <form style={{ display: 'grid', gap: 8, marginTop: 8 }} onSubmit={event => {
+          event.preventDefault()
+          if (!validManual || busy || disabled) return
+          void apply(direction * manualAmount, note.trim(), { manual: true })
+          setAmount('')
+          setNote('')
+        }}>
+          <label>Adjustment <select value={direction} onChange={event => setDirection(Number(event.target.value))}>
+            <option value={1}>Add points</option>
+            <option value={-1}>Subtract points</option>
+          </select></label>
+          <label>Points <input type="number" min={1} value={amount} onChange={event => setAmount(event.target.value)} required /></label>
+          <label>{direction < 0 ? 'Reason (required)' : 'Note (optional)'}
+            <input value={note} onChange={event => setNote(event.target.value)} maxLength={200} required={direction < 0} />
+          </label>
+          <button type="submit" disabled={disabled || busy || !validManual}>Save Manual Points</button>
+        </form>}
+      </section>}
+      {loading && <p role="status">Loading class behaviors…</p>}
+      {error && <p role="alert">{error} <button type="button" onClick={() => {
+        setError('')
+        setLoading(true)
+        setRevision(value => value + 1)
+      }}>Reload behaviors</button></p>}
 
       <div style={{
         fontSize: 12,
@@ -81,12 +153,13 @@ export default function TeachingPointActions({
         gap: 8,
         marginBottom: 20
       }}>
-        {BEHAVIORS_POSITIVE.map(b => (
+        {behaviorClassId && !loading && !error && !positive.length && <span>No enabled praise options.</span>}
+        {positive.map(b => (
           <button
       type="button"
-      disabled={disabled}
+      disabled={disabled || busy}
             key={b.id}
-            onClick={() => onApply(b.points, b.label)}
+            onClick={() => applyBehavior(b)}
             style={{
               padding: '11px 12px',
               borderRadius: 10,
@@ -107,10 +180,10 @@ export default function TeachingPointActions({
           </button>
         ))}
 
-        <button
+        {!behaviorClassId && <button
       type="button"
-      disabled={disabled}
-          onClick={() => onApply(10, 'Bonus')}
+      disabled={disabled || busy}
+          onClick={() => void apply(10, 'Bonus')}
           style={{
             padding: '11px 12px',
             borderRadius: 10,
@@ -127,7 +200,7 @@ export default function TeachingPointActions({
         >
           <span>Bonus</span>
           <span>+10</span>
-        </button>
+        </button>}
       </div>
 
       <div style={{
@@ -146,12 +219,13 @@ export default function TeachingPointActions({
         gridTemplateColumns: 'repeat(auto-fit, minmax(205px, 1fr))',
         gap: 8
       }}>
-        {BEHAVIORS_NEGATIVE.map(b => (
+        {behaviorClassId && !loading && !error && !negative.length && <span>No enabled deduction options.</span>}
+        {negative.map(b => (
           <button
       type="button"
-      disabled={disabled}
+      disabled={disabled || busy}
             key={b.id}
-            onClick={() => onApply(b.points, b.label)}
+            onClick={() => applyBehavior(b)}
             style={{
               padding: '11px 12px',
               borderRadius: 10,

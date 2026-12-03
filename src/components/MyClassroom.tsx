@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../supabaseClient'
+import type { ClassroomPointOption } from '../services/classBehaviorOptionsService'
 import TeachingMode from './TeachingMode'
 import { statusColor, statusEmoji, statusLabel } from './dashboardData'
 import { initials, S } from './dashboard/dashboardHelpers'
@@ -34,7 +35,13 @@ type Student = {
   departureDetails: true | null
   classLog: PresenceEntry[]
 }
-type PointAction = { studentId: number; pointsDelta: number; reason: string; metadata: { bulkSelectionSize: number } }
+type PointAction = {
+  studentId: number
+  pointsDelta: number
+  reason: string
+  metadata?: { bulkSelectionSize: number }
+  classroomPointOption?: ClassroomPointOption
+}
 
 function GrantedClass({ classId, toolbar, session, onStart, className, sessionBusy }: {
   classId: string
@@ -103,17 +110,22 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
       p_student_id: action.studentId,
       p_points_delta: action.pointsDelta,
       p_reason: action.reason,
-      p_bulk_selection_size: action.metadata.bulkSelectionSize,
+      p_bulk_selection_size: action.metadata?.bulkSelectionSize ?? 1,
+      p_manual: action.classroomPointOption?.manual ?? false,
+      p_option_id: action.classroomPointOption?.behavior?.id ?? null,
+      p_option_version: action.classroomPointOption?.behavior?.version ?? null,
     }
-    let result = await supabase.rpc('teacher_classroom_interval_points', params)
+    let result = await supabase.rpc('teacher_classroom_record_points', params)
     if ([0, 502, 503, 504].includes(result.status)) {
-      result = await supabase.rpc('teacher_classroom_interval_points', params)
+      result = await supabase.rpc('teacher_classroom_record_points', params)
     }
     const { data, error } = result
     if (error) {
       if (error.code === '22023' && error.message === 'The student does not have enough points.') {
         setPointError('A student did not have enough points for this deduction. Their balance and interval count did not change.')
-      } else if (error.message === 'The classroom interval changed. Refresh and try again.') {
+      } else if (error.message === 'The classroom interval changed. Refresh and try again.'
+        || error.message === 'Behavior options changed. Reopen Class Actions and try again.'
+        || error.message === 'A reason is required for manual subtraction.') {
         setPointError(error.message)
       }
       return false
@@ -186,6 +198,7 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
     <TeachingMode
       restrictedToolbar={<>{toolbar}{pointError && <p role="alert">{pointError}</p>}</>}
       restrictedIntervalCounts={intervalCounts}
+      behaviorClassId={classId}
       restrictedPresence={sessionKey ? { sessionKey, save: setClassroomPresence } : null}
       students={students}
       allStudents={students}

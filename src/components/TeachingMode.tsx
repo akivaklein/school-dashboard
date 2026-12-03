@@ -1,3 +1,4 @@
+import type { ClassroomPointOption } from '../services/classBehaviorOptionsService'
 import TeachingPointActions from './TeachingPointActions'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import playSound from '../utils/playSound'
@@ -58,6 +59,7 @@ export default function TeachingMode({
   recordStudentPointsAction,
   restrictedToolbar = null,
   restrictedIntervalCounts = null,
+  behaviorClassId = '',
   restrictedPresence = null,
   canViewEntireSchool = false,
   assignedStudentIds = [],
@@ -636,7 +638,7 @@ export default function TeachingMode({
     })
   }
 
-  async function applyToSelected(amount, label, options: { reminderDelta?: number; eventType?: 'award' | 'deduction' | 'reminder' } = {}) {
+  async function applyToSelected(amount, label, options: { reminderDelta?: number; eventType?: 'award' | 'deduction' | 'reminder'; classroomPointOption?: ClassroomPointOption } = {}) {
     if (selected.length === 0) return false
 
     setSaveErrorMessage('')
@@ -657,6 +659,7 @@ export default function TeachingMode({
             metadata: {
               bulkSelectionSize: selected.length,
             },
+            ...(options.classroomPointOption ? { classroomPointOption: options.classroomPointOption } : {}),
           })
           return didTeachingModeWriteSucceed(result)
         } catch (error) {
@@ -1131,7 +1134,7 @@ export default function TeachingMode({
 
 
       {/* Big Bulk Action Popup */}
-      {showBulkActionPanel && selected.length > 0 && (
+      {!behaviorClassId && showBulkActionPanel && selected.length > 0 && (
         <div
           onClick={() => setShowBulkActionPanel(false)}
           style={{
@@ -1370,7 +1373,7 @@ export default function TeachingMode({
                   Add Points
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
-                  {[1, 2, 3, 5].map(amount => (
+                  {(behaviorClassId ? [1, 2, 5, 10] : [1, 2, 3, 5]).map(amount => (
                     <button
                       key={amount}
                       onClick={async () => {
@@ -1400,7 +1403,7 @@ export default function TeachingMode({
                 </div>
               </div>
 
-              <div>
+              {!behaviorClassId && <div>
                 <div style={{ fontSize: 15, fontWeight: 800, color: '#334155', marginBottom: 12 }}>
                   Deduct / Reminder
                 </div>
@@ -1438,7 +1441,7 @@ export default function TeachingMode({
                     </button>
                   ))}
                 </div>
-              </div>
+              </div>}
             </div>
           </div>
         </div>
@@ -2140,7 +2143,8 @@ export default function TeachingMode({
               </div>
             </div>
 
-                <TeachingPointActions onApply={applyToSelected} />
+                <TeachingPointActions behaviorClassId={behaviorClassId} onApply={(amount, reason, classroomPointOption) =>
+                applyToSelected(amount, reason, { classroomPointOption })} />
 
             <div style={{
               padding: '12px 18px',

@@ -10,6 +10,16 @@ function isClassroomRole(role: string) {
   return role === 'teacher' || role === 'rebbe'
 }
 
+function AccountSignIn({ user }: { user: ManagedDashboardUser }) {
+  const email = user.email || ''
+  const username = classroomUsernameFromEmail(email)
+  if (isClassroomRole(user.role)) {
+    if (username) return <span>Username: <code style={{ fontWeight: 700 }}>{username}</code></span>
+    if (email) return <span>Sign-in email: <strong>{email}</strong></span>
+  }
+  return username || email || 'No sign-in identifier'
+}
+
 function ClassroomAccessPicker({ classes, selected, onChange }: {
   classes: { id: string; name: string }[]
   selected: string[]
@@ -73,6 +83,7 @@ export default function SetupAccountsSection({
   })
   const [loadingManagedUsers, setLoadingManagedUsers] = useState(false)
   const [classroomPassword, setClassroomPassword] = useState('')
+  const [showClassroomPassword, setShowClassroomPassword] = useState(false)
   const [creatingAccount, setCreatingAccount] = useState(false)
   const [inviteDraft, setInviteDraft] = useState({ displayName: '', email: '', role: 'teacher', classIds: [] as string[], permissions: defaultPermissionsForRole('teacher') })
   const [savingUserId, setSavingUserId] = useState<string | null>(null)
@@ -166,6 +177,7 @@ export default function SetupAccountsSection({
   }, [])
 
   function updateInviteDraftRole(role: string) {
+    setShowClassroomPassword(false)
     setInviteDraft(previous => ({ ...previous, role, permissions: defaultPermissionsForRole(role) }))
   }
 
@@ -180,6 +192,7 @@ export default function SetupAccountsSection({
     setCreatingAccount(true)
     try {
       if (isClassroomRole(inviteDraft.role)) {
+        setShowClassroomPassword(false)
         const username = normalizeClassroomUsername(inviteDraft.email)
         if (!username) throw new Error('Enter a username of 3–40 letters, numbers, spaces, hyphens, or underscores.')
         await createClassroomUser({
@@ -192,7 +205,7 @@ export default function SetupAccountsSection({
         })
         setClassroomPassword('')
         setInviteDraft(previous => ({ ...previous, displayName: '', email: '', classIds: [] }))
-        setInviteBanner({ tone: 'success', text: 'Classroom account created.' })
+        setInviteBanner({ tone: 'success', text: `Classroom account created. Username: ${username}` })
         await loadManagedUsers()
         return
       }
@@ -342,7 +355,26 @@ export default function SetupAccountsSection({
                             <option value="register">Register</option>
                           </select>
                           {isClassroomRole(inviteDraft.role) && (
-              <input type="password" autoComplete="new-password" aria-label="Password" placeholder="Password" value={classroomPassword} onChange={event => setClassroomPassword(event.target.value)} />
+                            <div style={{ display: 'flex', gap: 6 }}>
+                              <input
+                                id="new-classroom-password"
+                                type={showClassroomPassword ? 'text' : 'password'}
+                                autoComplete="new-password"
+                                aria-label="Password"
+                                placeholder="Password"
+                                value={classroomPassword}
+                                onChange={event => setClassroomPassword(event.target.value)}
+                                style={{ flex: 1, minWidth: 0, padding: '8px 10px', borderRadius: 8, border: '1px solid #dce4ed', fontSize: 12 }}
+                              />
+                              <button
+                                type="button"
+                                aria-controls="new-classroom-password"
+                                onClick={() => setShowClassroomPassword(visible => !visible)}
+                                style={{ ...S.btn('ghost'), flexShrink: 0, fontSize: 11, padding: '6px 8px' }}
+                              >
+                                {showClassroomPassword ? 'Hide password' : 'Show password'}
+                              </button>
+                            </div>
             )}
             <button disabled={creatingAccount} onClick={handleInviteUser} style={S.btn('primary')}>
               {isClassroomRole(inviteDraft.role) ? 'Create Account' : 'Send Invite'}
@@ -351,7 +383,7 @@ export default function SetupAccountsSection({
                         {isClassroomRole(inviteDraft.role) && (
                           <>
                             <div style={{ marginBottom: 8, fontSize: 12, color: '#475569' }}>
-                              Sign-in username: <strong>{normalizeClassroomUsername(inviteDraft.email) || 'Enter a username above'}</strong>
+                              Sign-in username: <code style={{ fontWeight: 700 }}>{normalizeClassroomUsername(inviteDraft.email) || 'Enter a valid username above'}</code>
                             </div>
                             <ClassroomAccessPicker classes={classOptions} selected={inviteDraft.classIds} onChange={classIds => setInviteDraft(previous => ({ ...previous, classIds }))} />
                           </>
@@ -397,7 +429,7 @@ export default function SetupAccountsSection({
                             <details key={user.id} style={{ border: '1px solid #dbe5f0', borderRadius: 9, padding: 12 }}>
                               <summary style={{ cursor: 'pointer', color: '#102a43', fontSize: 13 }}>
                                 <strong>{user.displayName || 'Unnamed user'}</strong>
-                                {' · '}{classroomUsernameFromEmail(user.email || '') || user.email || 'No sign-in identifier'}
+                                {' · '}<AccountSignIn user={user} />
                                 {' · '}{user.role.replace('_', ' ')}
                                 {' · '}{user.active ? 'Active' : 'Inactive'}
                                 {isClassroomRole(user.role) && (' · ' + ((user.classIds ?? []).map(id => classOptions.find(option => option.id === id)?.name ?? id).join(', ') || 'No classes'))}
@@ -406,7 +438,7 @@ export default function SetupAccountsSection({
                               <div style={{ marginTop: 12, display: 'grid', gap: 8 }}>
                               <div style={{ display: 'grid', gridTemplateColumns: 'minmax(150px, 1fr) minmax(170px, 1fr) minmax(120px, 150px) auto auto', gap: 8, alignItems: 'center' }}>
                                 <input value={user.displayName} onChange={event => patchManagedUser(user.id, { displayName: event.target.value })} style={{ padding: '7px 9px', borderRadius: 7, border: '1px solid #dce4ed', fontSize: 12 }} />
-                                <div style={{ fontSize: 12, color: '#475569', overflow: 'hidden', textOverflow: 'ellipsis' }}>{classroomUsernameFromEmail(user.email || '') || user.email || 'No sign-in identifier'}</div>
+                                <div style={{ fontSize: 12, color: '#475569', overflowWrap: 'anywhere' }}><AccountSignIn user={user} /></div>
                                 <select value={user.role} onChange={event => patchManagedUser(user.id, { role: event.target.value, permissions: defaultPermissionsForRole(event.target.value) })} style={{ padding: '7px 9px', borderRadius: 7, border: '1px solid #dce4ed', fontSize: 12, background: '#fff' }}>
                                   <option value="admin">Admin</option>
                                   <option value="principal">Principal</option>
