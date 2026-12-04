@@ -262,7 +262,7 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
   )
 }
 
-function ClassCards({ classes, onOpen, busy }: { classes: Classroom[]; onOpen: (id: string) => void; busy: boolean }) {
+function ClassCards({ classes, onOpen, busy, session }: { classes: Classroom[]; onOpen: (id: string) => void; busy: boolean; session: ClassroomSession | null }) {
   const [rosters, setRosters] = useState<Record<string, string[] | undefined>>({})
   useEffect(() => {
     let current = true
@@ -282,6 +282,7 @@ function ClassCards({ classes, onOpen, busy }: { classes: Classroom[]; onOpen: (
         return (
           <section key={item.class_id} className="hadran-classroom__card">
             <h2>{item.class_name}</h2>
+            {session?.class_id === item.class_id && <p role="status" className="hadran-classroom__live" style={{ margin: "0 0 8px", color: "#166534", fontWeight: 700 }}> Class in session  Interval {session.interval} of 2</p>}
             <p className="hadran-classroom__card-count">{names ? `${names.length} students` : 'Loading students...'}</p>
             {names && names.length > 0 && <ul className="hadran-classroom__card-names">{names.map(name => <li key={name}>{name}</li>)}</ul>}
             <button type="button" className="hadran-classroom__card-open" disabled={busy} onClick={() => onOpen(item.class_id)}>Open class</button>
@@ -292,7 +293,7 @@ function ClassCards({ classes, onOpen, busy }: { classes: Classroom[]; onOpen: (
   )
 }
 
-export default function MyClassroom({ onLogout }: { onLogout: () => Promise<void> }) {
+export default function MyClassroom({ onLogout, teacherName = "" }: { onLogout: () => Promise<void>; teacherName?: string }) {
   const [classes, setClasses] = useState<Classroom[] | null>(null)
   const [classId, setClassId] = useState('')
   const [session, setSession] = useState<ClassroomSession | null>(null)
@@ -344,6 +345,7 @@ export default function MyClassroom({ onLogout }: { onLogout: () => Promise<void
   const toolbar = (
     <header className="hadran-classroom hadran-classroom__header">
       <h1>My Classroom</h1>
+        {teacherName && <span className="hadran-classroom__teacher" style={{ fontWeight: 700, color: "#244e7a" }}>{teacherName}</span>}
       {Boolean(classes?.length) && (
         <div className={session || classId ? "hadran-classroom__classes" : "hadran-classroom__classes hadran-classroom__classes--hidden"} role="group" aria-label="My classes">
           {classes?.map(item => (
@@ -388,7 +390,7 @@ export default function MyClassroom({ onLogout }: { onLogout: () => Promise<void
   /> : (
     <main className="hadran-classroom">
       {toolbar}
-      {classes && classes.length > 0 && <ClassCards classes={classes} busy={sessionBusy || startCooldown} onOpen={setClassId} />}
+      {classes && classes.length > 0 && <ClassCards classes={classes} busy={sessionBusy || startCooldown} onOpen={setClassId} session={session} />}
       {classes === null && !error && <p role="status">Loading classes…</p>}
       {classes?.length === 0 && !error && <p>No classes have been assigned to your account.</p>}
     </main>

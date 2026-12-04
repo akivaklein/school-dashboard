@@ -296,7 +296,7 @@ function App() {
     return (
       <AppErrorBoundary onLogout={handleSecureLogout}>
         {dashboardUser.role === 'teacher' || dashboardUser.role === 'rebbe' ? (
-          <MyClassroom key={sessionUserId} onLogout={handleSecureLogout} />
+          <MyClassroom key={sessionUserId} onLogout={handleSecureLogout} teacherName={dashboardUser.name} />
         ) : (
           <Dashboard teacherUser={dashboardUser} onTeacherSessionLogout={handleSecureLogout} />
         )}
