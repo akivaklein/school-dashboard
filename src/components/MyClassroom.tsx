@@ -342,6 +342,18 @@ export default function MyClassroom({ onLogout, teacherName = "" }: { onLogout: 
     }
   }
 
+  async function handleSignOut() {
+    // Signing out finishes a running class so the next sign-in starts with nobody marked In Class.
+    if (session) {
+      try {
+        await supabase.rpc('teacher_classroom_session', { p_action: 'finish', p_class_id: session.class_id, p_session_id: session.id })
+      } catch (error) {
+        console.error('Failed to finish class on sign out:', error)
+      }
+    }
+    await onLogout()
+  }
+
   const toolbar = (
     <header className="hadran-classroom hadran-classroom__header">
       <h1>My Classroom</h1>
@@ -375,7 +387,7 @@ export default function MyClassroom({ onLogout, teacherName = "" }: { onLogout: 
         </>
       )}
       {error && <span role="alert">{error}</span>}
-      <button className="hadran-classroom__signout" type="button" onClick={() => void onLogout()}>Sign out</button>
+      <button className="hadran-classroom__signout" type="button" onClick={() => void handleSignOut()}>Sign out</button>
     </header>
   )
 
