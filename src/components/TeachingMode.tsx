@@ -2318,7 +2318,22 @@ export default function TeachingMode({
                       if (!inClass) {
                         if (!canMarkInClass) {
                           // Not present on School Day: mark them present on School Day, then add to class.
-                          const schoolDayFields = { dailyStatus: 'present', status: 'present' }
+                          const nowTime = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false })
+                          const nowIso = new Date().toISOString()
+                          const schoolDayFields = {
+                            dailyStatus: 'present',
+                            status: 'present',
+                            lateDetails: { ...(s.lateDetails || {}), timeArrived: nowTime, reason: 'checked-in', note: '', markedBy: actingStaffName, markedAt: nowIso },
+                            classLog: [...(s.classLog || []), {
+                              time: nowTime,
+                              type: 'attendance-update',
+                              note: `Attendance marked present by ${actingStaffName}`,
+                              staffId: null,
+                              staffName: actingStaffName,
+                              recordedAt: nowIso,
+                              attendanceStatus: 'present',
+                            }],
+                          }
                           setStudents(prev => prev.map(x => x.id === s.id ? { ...x, ...schoolDayFields } : x))
                           const schoolDaySaved = await persistStudentFields(s.id, schoolDayFields)
                           if (!schoolDaySaved) {
