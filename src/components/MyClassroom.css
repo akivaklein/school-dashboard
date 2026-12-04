@@ -153,3 +153,19 @@
 }
 .hadran-classroom__ready p { margin: 6px 0 18px; color: #52657b; }
 .hadran-classroom button.hadran-classroom__finish { border-color: #315f91; color: #244e7a; }
+
+.hadran-classroom__classes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hadran-classroom button.hadran-classroom__class-btn { padding: 8px 14px; border: 1px solid #dde5ef; border-radius: 12px; background: #fff; color: #244e7a; font-weight: 700; }
+.hadran-classroom button.hadran-classroom__class-btn--active { background: #315f91; border-color: #315f91; color: #fff; }
+.hadran-classroom button.hadran-classroom__class-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.hadran-classroom__hint { font-size: 12px; color: #52657b; }
+@media (max-width: 640px) { .hadran-classroom__classes { order: 1; flex-basis: 100%; } }
+.hadran-classroom__cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; margin-top: 8px; }
+.hadran-classroom__card { background: #fff; border: 1px solid #dde5ef; border-radius: 18px; padding: 24px; box-shadow: 0 4px 14px rgba(36, 78, 122, 0.08); }
+.hadran-classroom__card h2 { margin: 0 0 4px; font-size: 24px; color: #244e7a; }
+.hadran-classroom__card-count { margin: 0 0 14px; color: #52657b; font-weight: 600; }
+.hadran-classroom__card-names { list-style: none; margin: 0 0 18px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.hadran-classroom__card-names li { background: #f1f5fa; border-radius: 999px; padding: 4px 12px; font-size: 14px; color: #244e7a; }
+.hadran-classroom button.hadran-classroom__card-open { padding: 10px 20px; border: 0; border-radius: 12px; background: #315f91; color: #fff; font-weight: 700; cursor: pointer; }
+.hadran-classroom__classes--hidden { display: none; }
+.hadran-classroom__ready { max-width: none; width: 100%; box-sizing: border-box; padding: 24px; background: #fff; border: 1px solid #dde5ef; border-radius: 18px; } .hadran-classroom__ready h2 { font-size: 26px; color: #244e7a; margin: 0 0 4px; }

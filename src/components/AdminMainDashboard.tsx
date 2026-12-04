@@ -7,6 +7,7 @@ import {
 import { formatUnknownDuration } from '../utils/unknownLocationTimer'
 import { resolveStudentClassId } from './dashboardData'
 import { getInstructionalGroupStudentIds, useCurrentInstructionalPeriod } from '../utils/instructionalGroupUtils'
+import { useState } from 'react'
 import { StudentTasksDashboard } from './StudentTasksTab'
 
 export default function AdminMainDashboard({
@@ -58,6 +59,7 @@ export default function AdminMainDashboard({
   instructionalGroups = [],
   instructionalGroupMemberships = [],
 }) {
+  const [showTasks, setShowTasks] = useState(false)
   const matchesTodo = (candidate, target) => (
     candidate === target || (
       candidate.id === target.id
@@ -108,7 +110,11 @@ export default function AdminMainDashboard({
           </div>
         </div>
       </div>
-      <StudentTasksDashboard tasks={studentTasks} students={students} openStudent={openStudent} S={S} />
+      <div style={{ ...S.card, borderRadius: 16, padding: '12px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <div style={{ fontWeight: 700, color: '#102a43' }}>Reminders / Tasks</div>
+        <button type="button" style={S.btn('ghost')} aria-expanded={showTasks} onClick={() => setShowTasks(previous => !previous)}>{showTasks ? 'Hide' : 'Show'}</button>
+      </div>
+      {showTasks && <StudentTasksDashboard tasks={studentTasks} students={students} openStudent={openStudent} S={S} />}
 
       <div style={{ ...S.card, borderRadius: 16, padding: 24, boxShadow: '0 10px 28px rgba(15,23,42,0.045)' }}>
         <div style={{ fontSize: 17, color: '#102a43', fontWeight: 800 }}>Instructional Groups Now</div>

@@ -144,7 +144,7 @@ describe('Teaching Mode authoritative roster and classroom attendance', () => {
 
   it('never resolves as in-class for absent or left-early students', () => {
     const sessionKey = buildClassroomSessionKey({ date: new Date('2026-09-24T10:00:00'), scopeType: 'entire', scopeValue: 'all', periodId: null })
-    const inClassEntry = buildClassroomAttendanceFields({ classLog: [] }, { sessionKey, status: 'present', actingStaffName: 'Rabbi Cohen', recordedAt: '2026-09-24T10:01:00.000Z' })
+    const inClassEntry = buildClassroomAttendanceFields({ id: 1, classLog: [] }, { sessionKey, status: 'present', actingStaffName: 'Rabbi Cohen', recordedAt: '2026-09-24T10:01:00.000Z' })
 
     const absent = { id: 2, dailyStatus: 'absent', status: 'absent', ...inClassEntry }
     expect(getClassroomAttendanceStatus(absent, sessionKey)).toBe('unmarked')
@@ -218,7 +218,7 @@ describe('Teaching Mode authoritative roster and classroom attendance', () => {
     const entireSessionKey = buildClassroomSessionKey({ date, scopeType: 'entire', scopeValue: 'all', periodId: 1 })
     const classSessionKey = buildClassroomSessionKey({ date, scopeType: 'class', scopeValue: 'yk-b', periodId: 1 })
 
-    const classes = [{ id: 'yk-a', grade: '8th Grade' }, { id: 'yk-b', grade: '7th Grade' }]
+    const classes = [{ id: 'yk-a', name: '8th Grade', grade: '8th Grade', teacher: '' }, { id: 'yk-b', name: '7th Grade', grade: '7th Grade', teacher: '' }]
     const assignments = { 42: { classId: 'yk-b', divisionKey: 'yeshiva_ketana' } }
 
     const presentAndInClass = applyStudentClassAssignments(

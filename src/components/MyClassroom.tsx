@@ -184,6 +184,7 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
           <h2>{className}</h2>
           {error ? <p role="alert">{error}</p> :
             <p>{loading ? 'Loading students…' : `${students.length} ${students.length === 1 ? 'student' : 'students'}`}</p>}
+          {!loading && !error && students.length > 0 && <ul className="hadran-classroom__card-names">{[...students].sort((a, b) => a.name.localeCompare(b.name)).map(student => <li key={student.id}>{student.name}</li>)}</ul>}
           <button className="hadran-classroom__primary" type="button" disabled={loading || sessionBusy || Boolean(error)} onClick={onStart}>Start Class</button>
         </div>
       </section>
@@ -223,11 +224,42 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
   )
 }
 
+function ClassCards({ classes, onOpen, busy }: { classes: Classroom[]; onOpen: (id: string) => void; busy: boolean }) {
+  const [rosters, setRosters] = useState<Record<string, string[] | undefined>>({})
+  useEffect(() => {
+    let current = true
+    classes.forEach(item => {
+      void supabase.rpc('teacher_classroom_roster', { p_class_id: item.class_id }).then(({ data }) => {
+        if (!current) return
+        const names = ((data ?? []) as RosterRow[]).map(row => row.student_name).sort((a, b) => a.localeCompare(b))
+        setRosters(previous => ({ ...previous, [item.class_id]: names }))
+      })
+    })
+    return () => { current = false }
+  }, [classes])
+  return (
+    <div className="hadran-classroom__cards">
+      {classes.map(item => {
+        const names = rosters[item.class_id]
+        return (
+          <section key={item.class_id} className="hadran-classroom__card">
+            <h2>{item.class_name}</h2>
+            <p className="hadran-classroom__card-count">{names ? `${names.length} students` : 'Loading students...'}</p>
+            {names && names.length > 0 && <ul className="hadran-classroom__card-names">{names.map(name => <li key={name}>{name}</li>)}</ul>}
+            <button type="button" className="hadran-classroom__card-open" disabled={busy} onClick={() => onOpen(item.class_id)}>Open class</button>
+          </section>
+        )
+      })}
+    </div>
+  )
+}
+
 export default function MyClassroom({ onLogout }: { onLogout: () => Promise<void> }) {
   const [classes, setClasses] = useState<Classroom[] | null>(null)
   const [classId, setClassId] = useState('')
   const [session, setSession] = useState<ClassroomSession | null>(null)
   const [sessionBusy, setSessionBusy] = useState(false)
+  const [startCooldown, setStartCooldown] = useState(false)
   const selectedClass = classes?.find(item => item.class_id === classId)
   const [error, setError] = useState('')
 
@@ -248,16 +280,24 @@ export default function MyClassroom({ onLogout }: { onLogout: () => Promise<void
     return () => { current = false }
   }, [])
 
-  async function changeSession(action: 'start' | 'next' | 'finish') {
-    if (sessionBusy || !classId) return
+  async function changeSession(action: 'start' | 'next' | 'finish', targetClassId = classId) {
+    if (sessionBusy || !targetClassId) return
     setSessionBusy(true)
     setError('')
     try {
       const { data, error } = await supabase.rpc('teacher_classroom_session', {
-        p_action: action, p_class_id: classId, p_session_id: session?.id ?? null,
+        p_action: action, p_class_id: targetClassId, p_session_id: session?.id ?? null,
       })
       if (error) setError(error.message)
-      else setSession(data)
+      else {
+        setSession(data)
+        if (action === 'start') setClassId(targetClassId)
+        if (action === 'finish') {
+          setClassId('')
+          setStartCooldown(true)
+          window.setTimeout(() => setStartCooldown(false), 3000)
+        }
+      }
     } finally {
       setSessionBusy(false)
     }
@@ -267,13 +307,25 @@ export default function MyClassroom({ onLogout }: { onLogout: () => Promise<void
     <header className="hadran-classroom hadran-classroom__header">
       <h1>My Classroom</h1>
       {Boolean(classes?.length) && (
-        <label className="hadran-classroom__class">
-          Class
-          <select value={classId} disabled={Boolean(session) || sessionBusy} onChange={event => setClassId(event.target.value)}>
-            <option value="">Choose a class</option>
-            {classes?.map(item => <option key={item.class_id} value={item.class_id}>{item.class_name}</option>)}
-          </select>
-        </label>
+        <div className={session || classId ? "hadran-classroom__classes" : "hadran-classroom__classes hadran-classroom__classes--hidden"} role="group" aria-label="My classes">
+          {classes?.map(item => (
+            <button
+              key={item.class_id}
+              type="button"
+              className={item.class_id === classId ? 'hadran-classroom__class-btn hadran-classroom__class-btn--active' : 'hadran-classroom__class-btn'}
+              aria-pressed={item.class_id === classId}
+              disabled={sessionBusy || (Boolean(session) && item.class_id !== classId)}
+              onClick={() => setClassId(item.class_id)}
+            >{item.class_name}</button>
+          ))}
+          {Boolean(session) && (classes?.length ?? 0) > 1 && <span className="hadran-classroom__hint">Class in progress. Finish it to switch classes.</span>}
+        </div>
+      )}
+      {!session && classId && (
+        <>
+          <button className="hadran-classroom__class-btn hadran-classroom__class-btn--active" type="button" disabled={sessionBusy || startCooldown} onClick={() => void changeSession('start')}>Start class</button>
+          <button className="hadran-classroom__class-btn" type="button" onClick={() => setClassId('')}>All classes</button>
+        </>
       )}
       {session && (
         <>
@@ -293,11 +345,12 @@ export default function MyClassroom({ onLogout }: { onLogout: () => Promise<void
     className={selectedClass.class_name}
     toolbar={toolbar}
     session={session}
-    sessionBusy={sessionBusy}
+    sessionBusy={sessionBusy || startCooldown}
     onStart={() => void changeSession("start")}
   /> : (
     <main className="hadran-classroom">
       {toolbar}
+      {classes && classes.length > 0 && <ClassCards classes={classes} busy={sessionBusy || startCooldown} onOpen={setClassId} />}
       {classes === null && !error && <p role="status">Loading classes…</p>}
       {classes?.length === 0 && !error && <p>No classes have been assigned to your account.</p>}
     </main>

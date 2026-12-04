@@ -67,7 +67,7 @@ export default function TeachingPointActions({
   const positive = behaviorClassId ? options.filter(option => option.points > 0) : BEHAVIORS_POSITIVE
   const negative = behaviorClassId ? options.filter(option => option.points < 0) : BEHAVIORS_NEGATIVE
   const applyBehavior = (option: typeof positive[number]) =>
-    void apply(option.points, option.label, 'version' in option ? { behavior: option } : undefined)
+    void apply(option.points, option.label, 'version' in option ? { behavior: option as ClassBehaviorOption } : undefined)
   return (
     <div style={{ overflowY: 'auto', padding: 18 }}>
       <div style={{
