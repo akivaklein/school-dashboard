@@ -99,7 +99,15 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
   }, [session?.id, session?.interval, rosterVersion])
   const studentIds = useMemo(() => students.map(student => student.id), [students])
 
-  async function recordStudentPointsAction(action: PointAction) {
+  // Point changes go to the database one at a time so several students in one action cannot collide.
+  const pointsQueue = useRef<Promise<unknown>>(Promise.resolve())
+  function recordStudentPointsAction(action: PointAction): Promise<boolean> {
+    const run = pointsQueue.current.then(() => recordStudentPointsOnce(action))
+    pointsQueue.current = run.catch(() => undefined)
+    return run
+  }
+
+  async function recordStudentPointsOnce(action: PointAction) {
     if (!session || sessionBusy) return false
     setPointError('')
     const params = {
