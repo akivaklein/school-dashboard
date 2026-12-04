@@ -1700,6 +1700,8 @@ export default function Dashboard({ teacherUser, onTeacherSessionLogout }: Dashb
 
   const [setupTab, setSetupTab] = useState('assignments')
   const [showAdminTasks, setShowAdminTasks] = useState(false)
+  // Keep Reminders / Tasks collapsed on every page; it only opens when the admin asks for it.
+  useEffect(() => { setShowAdminTasks(false) }, [page, setupTab])
   const [setupAssignmentError, setSetupAssignmentError] = useState<string | null>(null)
   const [setupPerson, setSetupPerson] = useState('Rabbi Klein')
   const [setupAssignments, setSetupAssignments] = useState<Record<string, { periods: Record<number, Array<number | string>>; caseload: Array<number | string> }>>(() => {
