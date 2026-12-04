@@ -2317,9 +2317,15 @@ export default function TeachingMode({
                       e.stopPropagation()
                       if (!inClass) {
                         if (!canMarkInClass) {
-                          // Explain why the switch didn't move instead of silently no-op'ing.
-                          setSaveErrorMessage(`${s.name} must be marked present on School Day before they can be added to class.`)
-                          return
+                          // Not present on School Day: mark them present on School Day, then add to class.
+                          const schoolDayFields = { dailyStatus: 'present', status: 'present' }
+                          setStudents(prev => prev.map(x => x.id === s.id ? { ...x, ...schoolDayFields } : x))
+                          const schoolDaySaved = await persistStudentFields(s.id, schoolDayFields)
+                          if (!schoolDaySaved) {
+                            setStudents(prev => prev.map(x => x.id === s.id ? s : x))
+                            setSaveErrorMessage(`Unable to mark ${s.name} present on School Day. Please try again.`)
+                            return
+                          }
                         }
                         await saveClassroomAttendance([s], () => 'present')
                         return
