@@ -110,11 +110,10 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
   }
 
   async function recordStudentPointsOnce(action: PointAction) {
-    if (!session || sessionBusy) return false
+    if (sessionBusy) return false
     setPointError('')
     const params = {
-      p_session_id: session.id,
-      p_interval: session.interval,
+      ...(session ? { p_session_id: session.id, p_interval: session.interval } : {}),
       p_request_id: crypto.randomUUID(),
       p_class_id: classId,
       p_student_id: action.studentId,
@@ -125,9 +124,10 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
       p_option_id: action.classroomPointOption?.behavior?.id ?? null,
       p_option_version: action.classroomPointOption?.behavior?.version ?? null,
     }
-    let result = await supabase.rpc('teacher_classroom_record_points', params)
+    const rpcName = session ? 'teacher_classroom_record_points' : 'teacher_classroom_record_points_outside_class'
+    let result = await supabase.rpc(rpcName, params)
     if ([0, 502, 503, 504].includes(result.status)) {
-      result = await supabase.rpc('teacher_classroom_record_points', params)
+      result = await supabase.rpc(rpcName, params)
     }
     const { data, error } = result
     if (error) {
@@ -140,7 +140,7 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
       }
       return false
     }
-    if (typeof data?.points_event_id === 'number') {
+    if (session && typeof data?.points_event_id === 'number') {
       const savedEventId: number = data.points_event_id
       setUndoStack(previous => [...previous.slice(-19), { eventId: savedEventId, studentId: action.studentId, label: action.reason, delta: action.pointsDelta }])
     }
@@ -214,20 +214,6 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
     }
   }
 
-  if (!session) return (
-    <main className="hadran-classroom">
-      {toolbar}
-      <section className="hadran-classroom__content">
-        <div className="hadran-classroom__ready">
-          <h2>{className}</h2>
-          {error ? <p role="alert">{error}</p> :
-            <p>{loading ? 'Loading students…' : `${students.length} ${students.length === 1 ? 'student' : 'students'}`}</p>}
-          {!loading && !error && students.length > 0 && <ul className="hadran-classroom__card-names">{[...students].sort((a, b) => a.name.localeCompare(b.name)).map(student => <li key={student.id}>{student.name}</li>)}</ul>}
-          <button className="hadran-classroom__primary" type="button" disabled={loading || sessionBusy || Boolean(error)} onClick={onStart}>Start Class</button>
-        </div>
-      </section>
-    </main>
-  )
 
   if (loading || error || students.length === 0) return (
     <>{toolbar}<p role={error ? 'alert' : 'status'}>{error || (loading ? 'Loading roster…' : 'No active students in this class.')}</p></>
