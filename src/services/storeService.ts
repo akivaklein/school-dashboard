@@ -10,6 +10,7 @@ export type StoreItem = {
   cost: number
   emoji: string
   vip: boolean
+  onePerDay?: boolean
   stock: number
   lowStockAt: number
   imageUrl: string
@@ -45,6 +46,7 @@ type StoreItemRow = {
   cost: number
   emoji: string
   vip: boolean
+  one_per_day?: boolean
   stock: number
   low_stock_at: number
   image_url: string
@@ -205,6 +207,7 @@ export type CreateStoreItemInput = {
   cost?: number
   emoji?: string
   vip?: boolean
+  onePerDay?: boolean
   stock?: number
   lowStockAt?: number
   imageUrl?: string
@@ -237,6 +240,7 @@ export function normalizeStoreItemInput(input: StoreItemInputLike): {
   cost: number
   emoji: string
   vip: boolean
+  onePerDay: boolean
   stock: number
   lowStockAt: number
   imageUrl: string
@@ -249,6 +253,7 @@ export function normalizeStoreItemInput(input: StoreItemInputLike): {
   const cost = Math.max(0, getFiniteNumber(input.cost, 0))
   const emoji = String(input.emoji || '').trim() || '▪️'
   const vip = !!input.vip
+  const onePerDay = !!input.onePerDay
   const stock = Math.max(0, getFiniteNumber(input.stock, 0))
   const lowStockAt = Math.max(0, getFiniteNumber(input.lowStockAt, 0))
   const imageUrl = String(input.imageUrl || '')
@@ -262,6 +267,7 @@ export function normalizeStoreItemInput(input: StoreItemInputLike): {
     cost,
     emoji,
     vip,
+    onePerDay,
     stock,
     lowStockAt,
     imageUrl,
@@ -315,6 +321,7 @@ function toStoreItem(row: StoreItemRow): StoreItem {
     cost: Number(row.cost || 0),
     emoji: row.emoji || '',
     vip: !!row.vip,
+    onePerDay: !!row.one_per_day,
     stock: Number(row.stock || 0),
     lowStockAt: Number(row.low_stock_at || 0),
     imageUrl: row.image_url || '',
@@ -409,6 +416,7 @@ export async function seedStoreItems(items: Array<Partial<StoreItem>>): Promise<
       cost: normalized.cost,
       emoji: normalized.emoji,
       vip: normalized.vip,
+      one_per_day: normalized.onePerDay,
       stock: normalized.stock,
       low_stock_at: normalized.lowStockAt,
       image_url: normalized.imageUrl,
@@ -437,6 +445,7 @@ export async function updateStoreItem(item: StoreItem, updatedBy?: string): Prom
     cost: normalized.cost,
     emoji: normalized.emoji,
     vip: normalized.vip,
+    one_per_day: normalized.onePerDay,
     stock: normalized.stock,
     low_stock_at: normalized.lowStockAt,
     image_url: normalized.imageUrl,
@@ -465,6 +474,7 @@ export async function createStoreItem(input: CreateStoreItemInput, updatedBy?: s
     cost: normalized.cost,
     emoji: normalized.emoji,
     vip: normalized.vip,
+    one_per_day: normalized.onePerDay,
     stock: normalized.stock,
     low_stock_at: normalized.lowStockAt,
     image_url: normalized.imageUrl,

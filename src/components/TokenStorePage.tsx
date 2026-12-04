@@ -47,6 +47,7 @@ type NewStoreItemState = {
   lowStockAt: number | string
   category: string
   vip: boolean
+  onePerDay?: boolean
 }
 
 const MAX_STORE_ITEM_IMAGE_BYTES = 750 * 1024
@@ -430,6 +431,7 @@ export default function TokenStorePage({
       lowStockAt: item.lowStockAt ?? '',
       category: String(item.category || 'nosh'),
       vip: Boolean(item.vip),
+      onePerDay: Boolean(item.onePerDay),
     })
     setEditPhotoStatus('')
   }
@@ -501,6 +503,7 @@ export default function TokenStorePage({
         lowStockAt: Number(editForm.lowStockAt) || 0,
         category: editForm.category,
         vip: editForm.vip,
+        onePerDay: editForm.onePerDay,
         emoji: editForm.emoji,
         imageUrl: editForm.imageUrl,
       })
@@ -677,6 +680,7 @@ export default function TokenStorePage({
                       ))}
                     </select>
                     <label style={{ fontSize: 12, color: '#475569', display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={newStoreItem.vip} onChange={e => setNewStoreItem(prev => ({ ...prev, vip: e.target.checked }))} /> VIP</label>
+                  <label style={{ fontSize: 12, color: '#475569', display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={!!newStoreItem.onePerDay} onChange={e => setNewStoreItem(prev => ({ ...prev, onePerDay: e.target.checked }))} /> One per day</label>
                     <button onClick={addStoreItem} style={S.btn('primary')}>Add Item</button>
                   </div>
                   <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -752,7 +756,7 @@ export default function TokenStorePage({
                 <div style={{ overflowX: 'auto' }}>
                   <div style={{ minWidth: 790 }}>
                     <div style={{ display: 'grid', gridTemplateColumns: managerGridTemplate, gap: 8, padding: '0 4px 8px', fontSize: 11, color: '#64748b', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                      <div>Item</div><div>SKU</div><div>Barcode</div><div>Cost</div><div>Stock</div><div>Low At</div><div>Category</div><div>VIP</div><div></div>
+                      <div>Item</div><div>SKU</div><div>Barcode</div><div>Cost</div><div>Stock</div><div>Low At</div><div>Category</div><div>VIP / 1 per day</div><div></div>
                     </div>
 
                     {storeItems.map(item => (
@@ -772,7 +776,7 @@ export default function TokenStorePage({
                         <option key={cat.key} value={cat.key}>{cat.label}</option>
                       ))}
                     </select>
-                    <input type="checkbox" checked={item.vip} onChange={e => updateStoreItem(item.id, 'vip', e.target.checked)} />
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" title="VIP only" checked={item.vip} onChange={e => updateStoreItem(item.id, 'vip', e.target.checked)} /><input type="checkbox" title="One per day per student" checked={!!item.onePerDay} onChange={e => updateStoreItem(item.id, 'onePerDay', e.target.checked)} /></div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       <div style={{ width: 42, height: 42, borderRadius: 8, border: '1px solid #d8dee9', background: '#f8fafc', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         {item.imageUrl ? (
@@ -1138,7 +1142,8 @@ export default function TokenStorePage({
                   </select>
                 </label>
                 <label style={{ fontSize: 12, color: '#475569', fontWeight: 600, display: 'flex', gap: 6, alignItems: 'center', paddingBottom: 8 }}>
-                  <input type="checkbox" checked={editForm.vip} onChange={e => setEditForm(prev => (prev ? { ...prev, vip: e.target.checked } : prev))} /> VIP
+                  <input type="checkbox" checked={editForm.vip} onChange={e => setEditForm(prev => (prev ? { ...prev, vip: e.target.checked } : prev))} /> VIP</label>
+                  <label style={{ fontSize: 12, color: '#475569', display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={!!editForm.onePerDay} onChange={e => setEditForm(prev => (prev ? { ...prev, onePerDay: e.target.checked } : prev))} /> One per day
                 </label>
               </div>
 
