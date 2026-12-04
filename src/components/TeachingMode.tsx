@@ -59,6 +59,8 @@ export default function TeachingMode({
   recordStudentPointsAction,
   restrictedToolbar = null,
   restrictedIntervalCounts = null,
+  restrictedPointChips = null,
+  onUndoPointChip = null,
   behaviorClassId = '',
   restrictedPresence = null,
   canViewEntireSchool = false,
@@ -2297,6 +2299,28 @@ export default function TeachingMode({
                   </span>}
                   {s.reminders > 0 && <span style={S.badge('#9f1239', '#fee2e2')}>⚠️ {s.reminders}</span>}
                 </div>
+
+              {(restrictedPointChips?.[s.id] ?? []).length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 8 }} onClick={e => e.stopPropagation()}>
+                  {(restrictedPointChips?.[s.id] ?? []).map(chip => (
+                    <span
+                      key={chip.eventId}
+                      title={chip.reason}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 2, fontSize: 10, fontWeight: 800, padding: '1px 3px 1px 6px', borderRadius: 999, color: chip.pointsDelta > 0 ? '#166534' : '#9f1239', background: chip.pointsDelta > 0 ? '#dcfce7' : '#fee2e2' }}
+                    >
+                      {chip.pointsDelta > 0 ? '+' : ''}{chip.pointsDelta}
+                      {onUndoPointChip && (
+                        <button
+                          type="button"
+                          aria-label={'Undo ' + chip.pointsDelta + ' points'}
+                          onClick={e => { e.stopPropagation(); onUndoPointChip(chip.eventId, s.id) }}
+                          style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontSize: 12, lineHeight: 1, padding: '0 3px', color: 'inherit' }}
+                        >×</button>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              )}
 
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 8, borderTop: '1px solid #edf1f5' }} onClick={e => e.stopPropagation()}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

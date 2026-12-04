@@ -59,6 +59,15 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [pointError, setPointError] = useState('')
+  const [pointChips, setPointChips] = useState<Array<{ event_id: number; student_id: number; points_delta: number; reason: string }>>([])
+  const [chipsVersion, setChipsVersion] = useState(0)
+  useEffect(() => {
+    let current = true
+    void supabase.rpc('teacher_classroom_point_chips', { p_class_id: classId, p_session_id: session?.id ?? null }).then(({ data }) => {
+      if (current) setPointChips(Array.isArray(data) ? data : [])
+    })
+    return () => { current = false }
+  }, [classId, session?.id, chipsVersion])
   useEffect(() => {
     let current = true
     void supabase.rpc('teacher_classroom_roster', { p_class_id: classId }).then(({ data, error }) => {
@@ -140,6 +149,7 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
       }
       return false
     }
+    setChipsVersion(version => version + 1)
     const recordedEventId = data?.points_event_id ?? data?.event_id
     if (typeof recordedEventId === 'number') {
       const savedEventId: number = recordedEventId
@@ -161,8 +171,8 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
     return true
   }
 
-  async function undoLastPoints() {
-    const entry = undoStack[undoStack.length - 1]
+  async function undoLastPoints(target?: { eventId: number; studentId: number }) {
+    const entry = target ?? undoStack[undoStack.length - 1]
     if (!entry || undoBusy) return
     setUndoBusy(true)
     const { data, error } = await (session
@@ -172,7 +182,8 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
       setPointError(error.message)
     } else {
       setPointError('')
-      setUndoStack(previous => previous.slice(0, -1))
+      setUndoStack(previous => previous.filter(item => item.eventId !== entry.eventId))
+    setChipsVersion(version => version + 1)
       if (Number.isFinite(data?.interval_deductions)) setIntervalCounts(previous => ({ ...previous, [entry.studentId]: data.interval_deductions }))
       if (data && Number.isFinite(data.next_points)) {
         setStudents(previous => previous.map(student => student.id === entry.studentId
@@ -216,6 +227,12 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
   }
 
 
+  const chipsByStudent: Record<number, Array<{ eventId: number; pointsDelta: number; reason: string }>> = {}
+  for (const chip of pointChips) {
+    if (!chipsByStudent[chip.student_id]) chipsByStudent[chip.student_id] = []
+    chipsByStudent[chip.student_id].push({ eventId: chip.event_id, pointsDelta: chip.points_delta, reason: chip.reason })
+  }
+
   if (loading || error || students.length === 0) return (
     <>{toolbar}<p role={error ? 'alert' : 'status'}>{error || (loading ? 'Loading roster…' : 'No active students in this class.')}</p></>
   )
@@ -224,6 +241,8 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
     <TeachingMode
       restrictedToolbar={<>{toolbar}{pointError && <p role="alert">{pointError}</p>}{undoStack.length > 0 && <button type="button" className="hadran-classroom__undo" disabled={undoBusy} onClick={() => void undoLastPoints()}>{`Undo last: ${students.find(student => student.id === undoStack[undoStack.length - 1].studentId)?.name ?? 'student'}, ${undoStack[undoStack.length - 1].delta > 0 ? '+' : ''}${undoStack[undoStack.length - 1].delta}`}</button>}</>}
       restrictedIntervalCounts={intervalCounts}
+      restrictedPointChips={chipsByStudent}
+      onUndoPointChip={(eventId: number, studentId: number) => void undoLastPoints({ eventId, studentId })}
       behaviorClassId={classId}
       restrictedPresence={session && sessionKey ? { sessionKey, save: setClassroomPresence } : null}
       students={students}
