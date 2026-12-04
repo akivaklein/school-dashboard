@@ -98,6 +98,7 @@ export default function SetupSchoolStructureSection({
   const [selectedStudents, setSelectedStudents] = useState<Set<number>>(new Set())
   const [moveToClass, setMoveToClass] = useState('')
   const [addToClass, setAddToClass] = useState('')
+  const [rosterAddStudentId, setRosterAddStudentId] = useState('')
   const [studentSearch, setStudentSearch] = useState('')
   const [classSearch, setClassSearch] = useState('')
   const [savingClass, setSavingClass] = useState(false)
@@ -475,6 +476,33 @@ export default function SetupSchoolStructureSection({
               </optgroup>
             </select>
           </div>
+
+          {classViewFilter.startsWith('roster:') && onBulkAddStudentsToClass && (() => {
+          const rosterClassId = classViewFilter.slice('roster:'.length)
+          const rosterClass = schoolClasses.find(c => c.id === rosterClassId)
+          const candidates = activeClassStudents
+            .filter(s => (studentClassMap[s.id] || '') !== rosterClassId && !(additionalClassIdsByStudent[s.id] ?? []).includes(rosterClassId))
+            .sort((a, b) => a.name.localeCompare(b.name))
+          return (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', padding: 10, borderRadius: 8, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+              <span style={{ fontSize: 12, fontWeight: 800, color: '#223046' }}>Add a student to {rosterClass?.name || 'this class'}</span>
+              <select value={rosterAddStudentId} onChange={e => setRosterAddStudentId(e.target.value)} style={{ flex: '1 1 200px', padding: '7px 10px', borderRadius: 7, border: '1px solid #dce4ed', fontSize: 12 }}>
+                <option value="">Choose a student…</option>
+                {candidates.map(s => <option key={s.id} value={String(s.id)}>{s.name}</option>)}
+              </select>
+              <button
+                disabled={!rosterAddStudentId}
+                onClick={() => {
+                  onBulkAddStudentsToClass([Number(rosterAddStudentId)], rosterClassId, rosterClass?.name || rosterClassId)
+                  setRosterAddStudentId('')
+                }}
+                style={{ padding: '7px 14px', borderRadius: 7, border: 'none', background: rosterAddStudentId ? '#1d4ed8' : '#cbd5e1', color: '#fff', fontSize: 12, fontWeight: 800, cursor: rosterAddStudentId ? 'pointer' : 'not-allowed' }}
+              >
+                Add to class
+              </button>
+            </div>
+          )
+        })()}
 
           {selectedStudents.size > 0 && (
             <div style={{ display: 'grid', gap: 8, marginBottom: 10 }}>
