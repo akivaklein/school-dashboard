@@ -527,10 +527,10 @@ export default function TeachingMode({
   const classStudents = scopedStudents
   const filtered = classStudents.filter(s => s.name.toLowerCase().includes(search.toLowerCase()))
 
-  async function saveClassroomAttendance(targetStudents, statusForStudent: (student: Record<string, any>) => 'present' | 'unmarked') {
+  async function saveClassroomAttendance(targetStudents, statusForStudent: (student: Record<string, any>) => 'present' | 'unmarked', schoolDayFieldsById: Record<number, Record<string, any>> = {}) {
     // Resolve to the canonical current student object first — a scoped roster can otherwise
     // hand back a stale copy that no longer reflects a just-changed School Day status.
-    const canonicalTargets = targetStudents.map(resolveCurrentStudent)
+    const canonicalTargets = targetStudents.map(student => ({ ...resolveCurrentStudent(student), ...(schoolDayFieldsById[Number(student.id)] || {}) }))
     const changedStudents = canonicalTargets.filter(student => getClassroomAttendanceStatus(student, classroomSessionKey) !== statusForStudent(student))
     if (changedStudents.length === 0) return true
     if (restrictedPresence) {
@@ -558,12 +558,12 @@ export default function TeachingMode({
 
     setStudents(previous => previous.map(student => {
       const fields = updatesById[Number(student.id)]
-      return fields ? { ...student, ...fields } : student
+      return fields ? { ...student, ...(schoolDayFieldsById[Number(student.id)] || {}), ...fields } : student
     }))
 
     const success = await persistStudentFieldsBulk(changedStudents.map(student => ({
       id: student.id,
-      fields: updatesById[Number(student.id)],
+      fields: { ...(schoolDayFieldsById[Number(student.id)] || {}), ...updatesById[Number(student.id)] },
     })))
     if (!success) {
       setStudents(previous => previous.map(student => (
@@ -2334,13 +2334,9 @@ export default function TeachingMode({
                               attendanceStatus: 'present',
                             }],
                           }
-                          setStudents(prev => prev.map(x => x.id === s.id ? { ...x, ...schoolDayFields } : x))
-                          const schoolDaySaved = await persistStudentFields(s.id, schoolDayFields)
-                          if (!schoolDaySaved) {
-                            setStudents(prev => prev.map(x => x.id === s.id ? s : x))
-                            setSaveErrorMessage(`Unable to mark ${s.name} present on School Day. Please try again.`)
-                            return
-                          }
+                          const schoolDaySaved = await saveClassroomAttendance([s], () => 'present', { [Number(s.id)]: schoolDayFields })
+                          if (!schoolDaySaved) setStudents(prev => prev.map(x => x.id === s.id ? s : x))
+                          return
                         }
                         await saveClassroomAttendance([s], () => 'present')
                         return
