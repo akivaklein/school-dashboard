@@ -140,8 +140,9 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
       }
       return false
     }
-    if (session && typeof data?.points_event_id === 'number') {
-      const savedEventId: number = data.points_event_id
+    const recordedEventId = data?.points_event_id ?? data?.event_id
+    if (typeof recordedEventId === 'number') {
+      const savedEventId: number = recordedEventId
       setUndoStack(previous => [...previous.slice(-19), { eventId: savedEventId, studentId: action.studentId, label: action.reason, delta: action.pointsDelta }])
     }
     if (Number.isFinite(data?.interval_deductions)) {
@@ -162,11 +163,11 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
 
   async function undoLastPoints() {
     const entry = undoStack[undoStack.length - 1]
-    if (!entry || !session || undoBusy) return
+    if (!entry || undoBusy) return
     setUndoBusy(true)
-    const { data, error } = await supabase.rpc('teacher_classroom_undo_points', {
-      p_session_id: session.id, p_class_id: classId, p_points_event_id: entry.eventId,
-    })
+    const { data, error } = await (session
+      ? supabase.rpc('teacher_classroom_undo_points', { p_session_id: session.id, p_class_id: classId, p_points_event_id: entry.eventId })
+      : supabase.rpc('teacher_classroom_undo_points_outside_class', { p_class_id: classId, p_points_event_id: entry.eventId }))
     if (error) {
       setPointError(error.message)
     } else {
