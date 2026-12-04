@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import { useEffect, useState } from 'react'
 import { loadClassBehaviors, type ClassBehaviorOption, type ClassroomPointOption } from '../services/classBehaviorOptionsService'
 
@@ -18,6 +19,10 @@ const BEHAVIORS_NEGATIVE = [
   { id: 'n5', label: 'Disrespect', points: -2 },
   { id: 'n6', label: 'Physical aggression', points: -3 },
 ]
+
+const MANUAL_FIELD: CSSProperties = { display: 'grid', gap: 4, fontSize: 13, fontWeight: 700, color: '#475569', textAlign: 'left' }
+const MANUAL_INPUT: CSSProperties = { padding: '10px 12px', border: '1px solid #cfd9e6', borderRadius: 10, fontSize: 15, background: '#f8fafc', color: '#102a43', width: '100%', boxSizing: 'border-box' }
+const MANUAL_SAVE: CSSProperties = { padding: '11px 16px', border: 0, borderRadius: 12, background: '#315f91', color: '#fff', fontWeight: 800, fontSize: 15 }
 
 export default function TeachingPointActions({
   onApply,
@@ -110,23 +115,23 @@ export default function TeachingPointActions({
       </div>
 
       {behaviorClassId && <section style={{ marginBottom: 20 }}>
-        <button type="button" aria-expanded={showManual} onClick={() => setShowManual(value => !value)}>Manual Points</button>
-        {showManual && <form style={{ display: 'grid', gap: 8, marginTop: 8 }} onSubmit={event => {
+        <button type="button" style={{ padding: '9px 16px', border: '1px solid #b9d7c2', borderRadius: 12, background: '#fff', color: '#274c33', fontWeight: 800, cursor: 'pointer' }} aria-expanded={showManual} onClick={() => setShowManual(value => !value)}>{showManual ? 'Hide Manual Points' : 'Manual Points'}</button>
+        {showManual && <form style={{ display: 'grid', gap: 12, marginTop: 10, padding: 16, background: '#fff', border: '1px solid #dde5ef', borderRadius: 16, boxShadow: '0 4px 14px rgba(36, 78, 122, 0.08)' }} onSubmit={event => {
           event.preventDefault()
           if (!validManual || busy || disabled) return
           void apply(direction * manualAmount, note.trim(), { manual: true })
           setAmount('')
           setNote('')
         }}>
-          <label>Adjustment <select value={direction} onChange={event => setDirection(Number(event.target.value))}>
+          <label style={MANUAL_FIELD}>Adjustment <select style={MANUAL_INPUT} value={direction} onChange={event => setDirection(Number(event.target.value))}>
             <option value={1}>Add points</option>
             <option value={-1}>Subtract points</option>
           </select></label>
-          <label>Points <input type="number" min={1} value={amount} onChange={event => setAmount(event.target.value)} required /></label>
-          <label>{direction < 0 ? 'Reason (required)' : 'Note (optional)'}
-            <input value={note} onChange={event => setNote(event.target.value)} maxLength={200} required={direction < 0} />
+          <label style={MANUAL_FIELD}>Points <input style={MANUAL_INPUT} type="number" min={1} value={amount} onChange={event => setAmount(event.target.value)} required /></label>
+          <label style={MANUAL_FIELD}>{direction < 0 ? 'Reason (required)' : 'Note (optional)'}
+            <input style={MANUAL_INPUT} value={note} onChange={event => setNote(event.target.value)} maxLength={200} required={direction < 0} />
           </label>
-          <button type="submit" disabled={disabled || busy || !validManual}>Save Manual Points</button>
+          <button type="submit" style={{ ...MANUAL_SAVE, opacity: disabled || busy || !validManual ? 0.5 : 1, cursor: disabled || busy || !validManual ? 'not-allowed' : 'pointer' }} disabled={disabled || busy || !validManual}>Save Manual Points</button>
         </form>}
       </section>}
       {loading && <p role="status">Loading class behaviors…</p>}
