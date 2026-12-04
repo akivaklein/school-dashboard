@@ -99,6 +99,8 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
   }, [session?.id, session?.interval, rosterVersion])
   const studentIds = useMemo(() => students.map(student => student.id), [students])
 
+  const [undoStack, setUndoStack] = useState<Array<{ eventId: number; studentId: number; label: string; delta: number }>>([])
+  const [undoBusy, setUndoBusy] = useState(false)
   // Point changes go to the database one at a time so several students in one action cannot collide.
   const pointsQueue = useRef<Promise<unknown>>(Promise.resolve())
   function recordStudentPointsAction(action: PointAction): Promise<boolean> {
@@ -138,6 +140,10 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
       }
       return false
     }
+    if (typeof data?.points_event_id === 'number') {
+      const savedEventId: number = data.points_event_id
+      setUndoStack(previous => [...previous.slice(-19), { eventId: savedEventId, studentId: action.studentId, label: action.reason, delta: action.pointsDelta }])
+    }
     if (Number.isFinite(data?.interval_deductions)) {
       setIntervalCounts(previous => ({
         ...previous,
@@ -152,6 +158,30 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
       ? { ...student, points: data.next_points, token_balance: data.next_points, reminders: data.next_reminders }
       : student))
     return true
+  }
+
+  async function undoLastPoints() {
+    const entry = undoStack[undoStack.length - 1]
+    if (!entry || !session || undoBusy) return
+    setUndoBusy(true)
+    const { data, error } = await supabase.rpc('teacher_classroom_undo_points', {
+      p_session_id: session.id, p_class_id: classId, p_points_event_id: entry.eventId,
+    })
+    if (error) {
+      setPointError(error.message)
+    } else {
+      setPointError('')
+      setUndoStack(previous => previous.slice(0, -1))
+      if (Number.isFinite(data?.interval_deductions)) setIntervalCounts(previous => ({ ...previous, [entry.studentId]: data.interval_deductions }))
+      if (data && Number.isFinite(data.next_points)) {
+        setStudents(previous => previous.map(student => student.id === entry.studentId
+          ? { ...student, points: data.next_points, token_balance: data.next_points, reminders: data.next_reminders }
+          : student))
+      } else {
+        setRosterVersion(version => version + 1)
+      }
+    }
+    setUndoBusy(false)
   }
 
   async function setClassroomPresence(studentId: number, status: 'present' | 'unmarked', reason?: string) {
@@ -205,7 +235,7 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
 
   return (
     <TeachingMode
-      restrictedToolbar={<>{toolbar}{pointError && <p role="alert">{pointError}</p>}</>}
+      restrictedToolbar={<>{toolbar}{pointError && <p role="alert">{pointError}</p>}{undoStack.length > 0 && <button type="button" className="hadran-classroom__undo" disabled={undoBusy} onClick={() => void undoLastPoints()}>{`Undo last: ${students.find(student => student.id === undoStack[undoStack.length - 1].studentId)?.name ?? 'student'}, ${undoStack[undoStack.length - 1].delta > 0 ? '+' : ''}${undoStack[undoStack.length - 1].delta}`}</button>}</>}
       restrictedIntervalCounts={intervalCounts}
       behaviorClassId={classId}
       restrictedPresence={sessionKey ? { sessionKey, save: setClassroomPresence } : null}

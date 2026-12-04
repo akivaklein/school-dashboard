@@ -169,3 +169,4 @@
 .hadran-classroom button.hadran-classroom__card-open { padding: 10px 20px; border: 0; border-radius: 12px; background: #315f91; color: #fff; font-weight: 700; cursor: pointer; }
 .hadran-classroom__classes--hidden { display: none; }
 .hadran-classroom__ready { max-width: none; width: 100%; box-sizing: border-box; padding: 24px; background: #fff; border: 1px solid #dde5ef; border-radius: 18px; } .hadran-classroom__ready h2 { font-size: 26px; color: #244e7a; margin: 0 0 4px; }
+.hadran-classroom button.hadran-classroom__undo { padding: 8px 14px; border: 1px solid #e0b4ae; border-radius: 12px; background: #fff5f4; color: #9b2c22; font-weight: 700; cursor: pointer; } .hadran-classroom button.hadran-classroom__undo:disabled { opacity: 0.5; cursor: not-allowed; }
