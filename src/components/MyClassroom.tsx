@@ -224,7 +224,7 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
       restrictedToolbar={<>{toolbar}{pointError && <p role="alert">{pointError}</p>}{undoStack.length > 0 && <button type="button" className="hadran-classroom__undo" disabled={undoBusy} onClick={() => void undoLastPoints()}>{`Undo last: ${students.find(student => student.id === undoStack[undoStack.length - 1].studentId)?.name ?? 'student'}, ${undoStack[undoStack.length - 1].delta > 0 ? '+' : ''}${undoStack[undoStack.length - 1].delta}`}</button>}</>}
       restrictedIntervalCounts={intervalCounts}
       behaviorClassId={classId}
-      restrictedPresence={sessionKey ? { sessionKey, save: setClassroomPresence } : null}
+      restrictedPresence={session && sessionKey ? { sessionKey, save: setClassroomPresence } : null}
       students={students}
       allStudents={students}
       assignedStudentIds={studentIds}

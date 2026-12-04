@@ -33,7 +33,7 @@ begin
       or v_previous.reason is distinct from v_reason then
       raise exception 'This classroom action identifier is already in use.';
     end if;
-    select jsonb_build_object('points_event_id', v_previous.id, 'student_id', r.student_id,
+    select jsonb_build_object('event_id', v_previous.id, 'student_id', r.student_id,
       'next_points', r.token_balance, 'next_reminders', r.reminders)
     into v_result from public.teacher_classroom_roster(p_class_id) r where r.student_id = p_student_id;
     if not found then raise exception 'Student is outside your classroom access.' using errcode = '42501'; end if;
