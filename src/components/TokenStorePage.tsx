@@ -297,7 +297,7 @@ export default function TokenStorePage({
   const storeFilterGridTemplate = isCompactViewport ? '1fr' : 'minmax(180px, 260px) 1fr'
   const studentGridTemplate = isCompactViewport ? 'repeat(auto-fit, minmax(138px, 1fr))' : 'repeat(auto-fit, minmax(165px, 1fr))'
   const itemGridTemplate = isCompactViewport ? 'repeat(auto-fit, minmax(140px, 1fr))' : 'repeat(auto-fit, minmax(170px, 1fr))'
-  const activityGridTemplate = isCompactViewport ? '1fr auto' : '62px minmax(90px, 1fr) minmax(90px, 1fr) minmax(80px, 1fr) 58px auto'
+  const activityGridTemplate = isCompactViewport ? '1fr auto' : '62px minmax(90px, 1fr) minmax(90px, 1fr) minmax(80px, 1fr) 58px 76px'
   const syncUi = getStoreSyncUiState({
     persistenceReady: storePersistenceReady,
     pendingSync: storeSyncState === 'pending-sync',
@@ -1020,7 +1020,7 @@ export default function TokenStorePage({
                       ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                           {purchaseLog.slice(0, 4).map(log => (
-                            <div key={log.id} style={{ display: 'grid', gridTemplateColumns: activityGridTemplate, gap: 8, alignItems: 'center', padding: '7px 8px', border: '1px solid #e7edf3', borderRadius: 9, background: '#fbfdff', fontSize: 11.5 }}>
+                            <div key={log.id} style={{ display: 'grid', gridTemplateColumns: activityGridTemplate, gap: 8, alignItems: 'center', padding: '7px 8px', textAlign: 'left', border: '1px solid #e7edf3', borderRadius: 9, background: '#fbfdff', fontSize: 11.5 }}>
                               <span style={{ color: '#64748b' }}>{log.time}</span>
                               <span style={{ fontWeight: 600, color: '#1f2937' }}>{log.studentName}</span>
                               <span>{log.itemName}</span>
