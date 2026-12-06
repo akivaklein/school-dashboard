@@ -350,7 +350,6 @@ export type ShachrisWeeklyDecision = {
 export function shachrisDayTone(date: string, session?: ShachrisHistorySession, record?: ShachrisRecord) {
   const result = shachrisDayResult(session, record)
   const lateExcused = (record?.historical_result?.lateExcused ?? record?.late_excused) || (record?.historical_result?.lateReason ?? record?.late_reason) === 'transportation'
-  const transportLate = (record?.historical_result?.lateReason ?? record?.late_reason) === 'transportation'
   return date > localDateKey() ? 'upcoming'
     : !session || !record || !result.required ? 'incomplete'
     : result.excusedAbsence ? 'excused'
@@ -359,7 +358,7 @@ export function shachrisDayTone(date: string, session?: ShachrisHistorySession, 
     : !record.historical_result && record.leave_intervals.some(interval => interval.permission === 'with') ? 'mixed'
     : result.entireStay === false ? 'failed'
     : result.onTime === null || result.entireStay === null ? 'incomplete'
-    : result.onTime === false && lateExcused ? (transportLate ? 'good' : 'excused')
+    : result.onTime === false && lateExcused ? 'excused'
     : 'good'
 }
 
