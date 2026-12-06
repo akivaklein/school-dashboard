@@ -1,6 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, CSSProperties, Dispatch, SetStateAction } from 'react'
 import { getStoreSyncUiState } from '../services/storeService'
+import StoreSalesReport from './StoreSalesReport'
 
 type StudentLike = {
   id: number | string
@@ -274,6 +275,7 @@ export default function TokenStorePage({
   onReverseStoreRedemption,
 }: Props) {
   const [reportRange, setReportRange] = useState<'today' | 'week'>('today')
+  const [showSalesReport, setShowSalesReport] = useState(false)
   const [studentSearch, setStudentSearch] = useState('')
   // Re-render of the (potentially large) student roster trails a frame behind typing so the input never blocks.
   const deferredStudentSearch = useDeferredValue(studentSearch)
@@ -597,6 +599,14 @@ export default function TokenStorePage({
                 <span style={{ fontSize: 12, color: '#64748b' }}>Select student, then checkout</span>
               </div>
               {userAccess.canManageStore && (
+                <button
+                  onClick={() => setShowSalesReport(!showSalesReport)}
+                  style={{ ...S.btn(showSalesReport ? 'primary' : 'ghost'), padding: '7px 14px', fontSize: 12 }}
+                >
+                  {showSalesReport ? 'Close Sales Report' : 'Sales Report'}
+                </button>
+              )}
+              {userAccess.canManageStore && (
                 <button onClick={() => setShowStoreManager(!showStoreManager)} style={{ ...S.btn(showStoreManager ? 'primary' : 'ghost'), padding: '7px 12px', minHeight: 40 }}>
                   {showStoreManager ? 'Close Inventory' : 'Manage Inventory'}
                 </button>
@@ -641,6 +651,7 @@ export default function TokenStorePage({
               </div>
             </div>
 
+            {showSalesReport && userAccess.canManageStore && <StoreSalesReport S={S} />}
             {showStoreManager && userAccess.canManageStore && (
               <div style={{ ...S.card, marginBottom: 18 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
