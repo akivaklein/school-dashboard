@@ -298,15 +298,17 @@ async function submitTreatFlag() {
     }
   }
   function printTreatList() {
-    const groups = treatGroups()
-    const esc = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    const section = (title: string, list: ShachrisRecord[], withReason: boolean) => `<h3>${esc(title)} (${list.length})</h3><ul>${list.map(record => `<li>${esc(String(groups.nameById.get(record.student_id)))}${withReason ? ` - ${esc(treatReasonText(record))}` : ''}</li>`).join('')}</ul>`
-    const w = window.open('', '_blank')
-    if (!w) return
-    w.document.write(`<html><head><title>Treat list</title><style>body{font-family:system-ui,sans-serif;padding:24px}li{margin:4px 0}</style></head><body><h2>Treat list - ${esc(date)}</h2>${section('Held back - no treat', groups.held, !hideTreatReasons)}${section('Earned the treat', groups.earned, false)}${section('Not confirmed yet', groups.pending, false)}</body></html>`)
-    w.document.close()
-    w.print()
-  }
+  const groups = treatGroups()
+  const esc = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  const names = (list: ShachrisRecord[]) => list.map(record => esc(String(groups.nameById.get(record.student_id))))
+  const earned = names(groups.earned)
+  const pending = names(groups.pending)
+  const w = window.open('', '_blank')
+  if (!w) return
+  w.document.write(`<html><head><title>Treat list</title><style>body{font-family:system-ui,sans-serif;padding:24px}ul{list-style:none;padding:0}li{margin:10px 0;font-size:18px;display:flex;align-items:center;gap:12px}.box{display:inline-block;width:20px;height:20px;border:2px solid #000;border-radius:3px}</style></head><body><h2>Treat list - ${esc(date)}</h2><ul>${earned.map(name => `<li><span class="box"></span>${name}</li>`).join('')}</ul>${pending.length ? `<h3>Not confirmed yet</h3><ul>${pending.map(name => `<li>${name}</li>`).join('')}</ul>` : ''}</body></html>`)
+  w.document.close()
+  w.print()
+}
 
   async function markCommunalMilestone(milestoneId: string) {
     if (!session || liveActionsLocked || busyRef.current) return
