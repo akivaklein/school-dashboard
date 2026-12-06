@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabaseClient'
 import { loadClasses, type PersistedClass } from '../services/schoolStructureService'
-import { loadAdditionalClassMemberships } from '../services/classMembershipService'
+import { loadAdditionalClassMemberships, addStudentToClass, removeStudentFromClass } from '../services/classMembershipService'
 import { loadClassBehaviors, saveClassBehavior, type ClassBehaviorOption } from '../services/classBehaviorOptionsService'
 
 const TEACHERS = [
@@ -25,6 +25,10 @@ export default function TeacherCardsSection() {
   const [ti, setTi] = useState(0)
   const [tab, setTab] = useState('Overview')
   const [one, setOne] = useState(false)
+  const [pick, setPick] = useState<string | null>(null)
+  const [picked, setPicked] = useState<Set<number>>(new Set())
+  const [confirm, setConfirm] = useState<string[] | null>(null)
+  const [q, setQ] = useState('')
   const [behCls, setBehCls] = useState('')
   const [behs, setBehs] = useState<ClassBehaviorOption[]>([])
   const [msg, setMsg] = useState('')
@@ -73,6 +77,32 @@ export default function TeacherCardsSection() {
   }
 
   if (loading) return <div style={{ padding: 16 }}>Loading teachers...</div>
+  const subjectOf = (n: string) => /math/i.test(n) ? 'Math' : /read/i.test(n) ? 'Reading' : /gemara|mishna/i.test(n) ? 'Learning' : 'Other:' + n
+  const extraClassOf = (sid: number, subj: string) => { const r = extra.find(e => e.student_id === sid && subjectOf(classes.find(c => c.id === e.class_id)?.name || '') === subj); return r ? classes.find(c => c.id === r.class_id) : undefined }
+  const startPick = (c: PersistedClass) => { setPick(c.id); setConfirm(null); setQ(''); setPicked(new Set(extra.filter(e => e.class_id === c.id).map(e => e.student_id))) }
+  const planChanges = () => {
+    const c = classes.find(x => x.id === pick); if (!c) return null
+    const subj = subjectOf(c.name); const mv: [any, any][] = []; const ad: any[] = []; const rm: any[] = []
+    students.forEach(st => { const inHere = extra.some(e => e.student_id === st.id && e.class_id === c.id); const want = picked.has(st.id)
+      if (want && !inHere) { const cur = extraClassOf(st.id, subj); cur ? mv.push([st, cur]) : ad.push(st) } else if (!want && inHere) rm.push(st) })
+    return { c, mv, ad, rm }
+  }
+  const applyPlan = async () => {
+    const pl = planChanges(); if (!pl) return
+    try {
+      for (const [st, cur] of pl.mv) { await removeStudentFromClass(st.id, cur.id); await addStudentToClass(st.id, pl.c.id, pl.c.name, 'Admin') }
+      for (const st of pl.ad) await addStudentToClass(st.id, pl.c.id, pl.c.name, 'Admin')
+      for (const st of pl.rm) await removeStudentFromClass(st.id, pl.c.id)
+      setExtra(await loadAdditionalClassMemberships().catch(() => extra) as any)
+      flash(pl.c.name + ': ' + pl.ad.length + ' added, ' + pl.mv.length + ' switched, ' + pl.rm.length + ' removed'); setPick(null); setConfirm(null)
+    } catch (e: any) { flash(e.message || 'Could not save') }
+  }
+  const savePick = () => {
+    const pl = planChanges(); if (!pl) return
+    if (!pl.mv.length && !pl.ad.length && !pl.rm.length) return flash('No changes to save')
+    if (!pl.mv.length && !pl.rm.length) return applyPlan()
+    setConfirm([...pl.mv.map(([st, cur]) => 'Switch ' + nameOf(st) + ' from ' + cur.name + ' to ' + pl.c.name + '? He will be taken off ' + cur.name + '.'), ...pl.rm.map(st => 'Take ' + nameOf(st) + ' off ' + pl.c.name + '?')])
+  }
   const infoFor = (te: typeof TEACHERS[number]) => {
     const cl = classes.filter(c => te.re.test(c.teacher || ''))
     const ids = new Set(cl.flatMap(c => [...assign, ...extra].filter(r => r.class_id === c.id).map(r => r.student_id)))
@@ -120,11 +150,31 @@ export default function TeacherCardsSection() {
               <div style={{ ...box, flex: 1, minWidth: 120 }}><b style={{ fontSize: 20 }}>{myClasses.length}</b><div style={muted}>Classes taught</div></div>
             </div>
           )}
-          {tab === 'Classes & Students' && (myClasses.length === 0 ? <div style={muted}>No classes are assigned to {t.label} in Setup &gt; Classes &amp; Divisions.</div> : myClasses.map(c => {
-            const r = rosterOf(c.id)
-            return <div key={c.id} style={{ marginBottom: 14 }}><div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '.06em', textTransform: 'uppercase', color: '#64748b', marginBottom: 6 }}>{c.name} ({r.length})</div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(190px,1fr))', gap: 6 }}>{r.length ? r.map(n => <div key={n} style={{ border: '1px solid #e2e8f0', borderRadius: 9, padding: '6px 8px', fontSize: 13 }}>{n}</div>) : <div style={muted}>Nobody</div>}</div></div>
-          }))}
+          {tab === 'Classes & Students' && (myClasses.length === 0 ? <div style={muted}>No classes are assigned to {t.label} in Setup &gt; Classes &amp; Divisions.</div> : <div>
+            {msg && <div style={{ ...muted, color: '#16794a', marginBottom: 8 }}>{msg}</div>}
+            {myClasses.map(c => {
+              const r = rosterOf(c.id)
+              return <div key={c.id} style={{ marginBottom: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}><span style={{ fontSize: 11, fontWeight: 800, letterSpacing: '.06em', textTransform: 'uppercase', color: '#64748b' }}>{c.name} ({r.length})</span><span style={{ flex: 1 }} /><button style={{ ...btn, background: '#2563eb', color: '#fff', borderColor: '#2563eb' }} onClick={() => startPick(c)}>Add / change students</button></div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(190px,1fr))', gap: 6 }}>{r.length ? r.map(n => <div key={n} style={{ border: '1px solid #e2e8f0', borderRadius: 9, padding: '6px 8px', fontSize: 13 }}>{n}</div>) : <div style={muted}>Nobody</div>}</div>
+                {pick === c.id && <div style={{ ...box, marginTop: 10 }}>
+                  <div style={{ fontWeight: 700, marginBottom: 6 }}>Choose students for {c.name}</div>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search..." style={{ ...inp, width: 200 }} /><span style={muted}>Ticked = in this class. Ticking a boy who is in another {subjectOf(c.name) === 'Math' ? 'Math' : subjectOf(c.name) === 'Reading' ? 'Reading' : 'Gemara/Mishna'} class moves him here.</span></div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(210px,1fr))', gap: 6 }}>
+                    {students.filter(st => nameOf(st).toLowerCase().includes(q.toLowerCase())).sort((x, y) => nameOf(x).localeCompare(nameOf(y))).map(st => { const cur = extraClassOf(st.id, subjectOf(c.name)); const here = cur?.id === c.id
+                      return <label key={st.id} style={{ display: 'flex', gap: 8, alignItems: 'center', border: '1px solid #e2e8f0', borderRadius: 9, padding: '6px 8px', fontSize: 13 }}>
+                        <input type="checkbox" checked={picked.has(st.id)} onChange={e => { const n = new Set(picked); e.target.checked ? n.add(st.id) : n.delete(st.id); setPicked(n) }} />
+                        <span style={{ flex: 1 }}>{nameOf(st)}</span><span style={muted}>{cur && !here ? (picked.has(st.id) ? 'moves from ' + cur.name : 'in ' + cur.name) : ''}</span></label> })}
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, marginTop: 10 }}><button style={{ ...btn, background: '#2563eb', color: '#fff', borderColor: '#2563eb' }} onClick={savePick}>Save class list</button><button style={btn} onClick={() => { setPick(null); setConfirm(null) }}>Close</button></div>
+                </div>}
+              </div>
+            })}
+            {confirm && <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50 }}><div style={{ background: '#fff', borderRadius: 14, padding: 18, width: 'min(460px,92vw)', maxHeight: '80vh', overflow: 'auto' }}>
+              <div style={{ fontWeight: 800, marginBottom: 8 }}>{confirm.length === 1 ? 'Confirm change' : 'Confirm ' + confirm.length + ' changes'}</div>
+              {confirm.map(l => <div key={l} style={{ margin: '6px 0', fontSize: 14 }}>{l}</div>)}
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 14 }}><button style={btn} onClick={() => setConfirm(null)}>Cancel</button><button style={{ ...btn, background: '#2563eb', color: '#fff', borderColor: '#2563eb' }} onClick={applyPlan}>Yes, save</button></div></div></div>}
+          </div>)}
           {tab === 'Behaviors' && (
             <div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10, flexWrap: 'wrap' }}><b>Behaviors for class</b>
