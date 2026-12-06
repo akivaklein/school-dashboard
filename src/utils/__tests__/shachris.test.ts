@@ -204,3 +204,21 @@ describe('Shachris individual requirements', () => {
     expect(needsShachrisAttention({ ...record, presence: 'absent', absence_status: 'excused' }, '2026-10-06T07:00:00Z')).toBe(false)
   })
 })
+describe('Shachris no-treat flag', () => {
+  it('keeps an on-time student green when not flagged', () => {
+    const session = { id: 'saved', session_date: '2020-01-05', config: INITIAL_SHACHRIS_CONFIG, started_at: '2020-01-05T07:00:00Z', milestone_times: { 'shemoneh-esrei': '2020-01-05T07:30:00Z' } }
+    const record = { student_id: 1, presence: 'present', arrival_at: '2020-01-05T07:00:00Z', late_excused: false, late_reason: null, note: 'Original note', stay_requirement: { requiredUntil: 'shemoneh-esrei' }, leave_intervals: [], requirement_result: 'met' } as unknown as ShachrisRecord
+    const days = [{ session, record }]
+    expect(shachrisDayTone(session.session_date, session, record)).toBe('good')
+    expect(shachrisWeeklyEligibility(days, DEFAULT_SHACHRIS_WEEKLY_RULES).exceptions).toBe(0)
+  })
+
+  it('makes a flagged student who stayed the whole time not green and counts an exception', () => {
+    const session = { id: 'saved', session_date: '2020-01-05', config: INITIAL_SHACHRIS_CONFIG, started_at: '2020-01-05T07:00:00Z', milestone_times: { 'shemoneh-esrei': '2020-01-05T07:30:00Z' } }
+    const record = { student_id: 1, presence: 'present', arrival_at: '2020-01-05T07:00:00Z', late_excused: false, treat_withheld: true, treat_withheld_reason: 'talking', late_reason: null, note: 'Original note', stay_requirement: { requiredUntil: 'shemoneh-esrei' }, leave_intervals: [], requirement_result: 'met' } as unknown as ShachrisRecord
+    const days = [{ session, record }]
+    expect(shachrisDayResult(session, record)).toMatchObject({ onTime: true, entireStay: true })
+    expect(shachrisDayTone(session.session_date, session, record)).toBe('failed')
+    expect(shachrisWeeklyEligibility(days, DEFAULT_SHACHRIS_WEEKLY_RULES).exceptions).toBe(1)
+  })
+})

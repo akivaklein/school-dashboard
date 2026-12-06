@@ -74,6 +74,10 @@ export type ShachrisRecord = {
   late_reason?: 'transportation' | 'excused' | 'no_reason' | 'other' | null
   late_reason_note?: string
   late_excused?: boolean
+  treat_withheld?: boolean
+  treat_withheld_reason?: 'talking' | 'not_davening' | 'other' | null
+  treat_withheld_note?: string
+  treat_withheld_by_name?: string
   absence_status?: 'absent' | 'excused' | 'not_in_shul' | null
   personally_cleared_at?: string | null
   personally_cleared_by_name?: string
@@ -333,7 +337,7 @@ export function shachrisWeeklyEligibility(days: Array<{ session?: ShachrisHistor
     if (!record || !record.historical_result && record.presence === 'unmarked') { unresolved = true; continue }
     const onTime = result.onTime === true || result.onTime === false && (record.historical_result?.lateExcused ?? record.late_excused) && rules.excusedLateCountsOnTime
     if (rules.requireOnTime && result.onTime === null && !result.absence || rules.requireEntireStay && result.entireStay === null && !result.absence) unresolved = true
-    if (rules.requireOnTime && !onTime || rules.requireEntireStay && result.entireStay === false) exceptions++
+    if (record.treat_withheld || rules.requireOnTime && !onTime || rules.requireEntireStay && result.entireStay === false) exceptions++
   }
   return { eligible: requiredDays > 0 && !unresolved && exceptions <= rules.allowedExceptions, requiredDays, exceptions, unresolved }
 }
@@ -349,6 +353,7 @@ export function shachrisDayTone(date: string, session?: ShachrisHistorySession, 
   return date > localDateKey() ? 'upcoming'
     : !session || !record || !result.required ? 'incomplete'
     : result.excusedAbsence ? 'excused'
+    : record.treat_withheld ? 'failed'
     : result.absence || result.onTime === false && !lateExcused || !record.historical_result && record.leave_intervals.some(interval => interval.permission === 'without') ? 'failed'
     : !record.historical_result && record.leave_intervals.some(interval => interval.permission === 'with') ? 'mixed'
     : result.entireStay === false ? 'failed'
