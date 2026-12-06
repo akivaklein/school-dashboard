@@ -229,7 +229,7 @@ describe('Shachris transportation lateness', () => {
     const record = { student_id: 1, presence: 'present', arrival_at: '2020-01-05T07:05:00Z', late_excused: true, late_reason: 'transportation', note: 'Original note', stay_requirement: { requiredUntil: 'shemoneh-esrei' }, leave_intervals: [], requirement_result: 'met' } as unknown as ShachrisRecord
     const days = [{ session, record }]
     expect(shachrisDayResult(session, record)).toMatchObject({ onTime: false })
-    expect(shachrisDayTone(session.session_date, session, record)).toBe('good')
+    expect(shachrisDayTone(session.session_date, session, record)).toBe('excused')
     expect(shachrisWeeklyEligibility(days, DEFAULT_SHACHRIS_WEEKLY_RULES).eligible).toBe(true)
   })
 
@@ -238,7 +238,7 @@ describe('Shachris transportation lateness', () => {
     const record = { student_id: 1, presence: 'present', arrival_at: '2020-01-05T07:50:00Z', late_excused: false, late_reason: 'transportation', note: 'Original note', stay_requirement: { requiredUntil: 'shemoneh-esrei' }, leave_intervals: [], requirement_result: 'met' } as unknown as ShachrisRecord
     const days = [{ session, record }]
     expect(shachrisDayResult(session, record)).toMatchObject({ onTime: false, entireStay: true })
-    expect(shachrisDayTone(session.session_date, session, record)).toBe('good')
+    expect(shachrisDayTone(session.session_date, session, record)).toBe('excused')
     expect(shachrisWeeklyEligibility(days, DEFAULT_SHACHRIS_WEEKLY_RULES).eligible).toBe(true)
   })
 
