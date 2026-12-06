@@ -74,6 +74,10 @@ export type ShachrisRecord = {
   late_reason?: 'transportation' | 'excused' | 'no_reason' | 'other' | null
   late_reason_note?: string
   late_excused?: boolean
+  treat_withheld?: boolean
+  treat_withheld_reason?: 'talking' | 'not_davening' | 'other' | null
+  treat_withheld_note?: string
+  treat_withheld_by_name?: string
   absence_status?: 'absent' | 'excused' | 'not_in_shul' | null
   personally_cleared_at?: string | null
   personally_cleared_by_name?: string
@@ -314,7 +318,7 @@ export function shachrisDayResult(session: ShachrisHistorySession | undefined, r
   if (required && record) {
     if (absence || record.requirement_result === 'not_met') entireStay = false
     else if (cutoff && record.arrival_at) {
-      const interrupted = Date.parse(record.arrival_at) > Date.parse(cutoff) || record.leave_intervals.some(interval =>
+      const interrupted = (Date.parse(record.arrival_at) > Date.parse(cutoff) && record.late_reason !== 'transportation') || record.leave_intervals.some(interval =>
         Date.parse(interval.leftAt) < Date.parse(cutoff) && (!interval.returnedAt || Date.parse(interval.returnedAt) > Date.parse(interval.leftAt)))
       entireStay = interrupted ? false : record.requirement_result === 'met' ? true : null
     }
@@ -331,9 +335,9 @@ export function shachrisWeeklyEligibility(days: Array<{ session?: ShachrisHistor
     if (!result.required || result.excusedAbsence && rules.ignoreExcusedAbsence) continue
     requiredDays++
     if (!record || !record.historical_result && record.presence === 'unmarked') { unresolved = true; continue }
-    const onTime = result.onTime === true || result.onTime === false && (record.historical_result?.lateExcused ?? record.late_excused) && rules.excusedLateCountsOnTime
+    const onTime = result.onTime === true || result.onTime === false && ((record.historical_result?.lateExcused ?? record.late_excused) && rules.excusedLateCountsOnTime || (record.historical_result?.lateReason ?? record.late_reason) === 'transportation')
     if (rules.requireOnTime && result.onTime === null && !result.absence || rules.requireEntireStay && result.entireStay === null && !result.absence) unresolved = true
-    if (rules.requireOnTime && !onTime || rules.requireEntireStay && result.entireStay === false) exceptions++
+    if (record.treat_withheld || rules.requireOnTime && !onTime || rules.requireEntireStay && result.entireStay === false) exceptions++
   }
   return { eligible: requiredDays > 0 && !unresolved && exceptions <= rules.allowedExceptions, requiredDays, exceptions, unresolved }
 }
@@ -345,10 +349,11 @@ export type ShachrisWeeklyDecision = {
 
 export function shachrisDayTone(date: string, session?: ShachrisHistorySession, record?: ShachrisRecord) {
   const result = shachrisDayResult(session, record)
-  const lateExcused = record?.historical_result?.lateExcused ?? record?.late_excused
+  const lateExcused = (record?.historical_result?.lateExcused ?? record?.late_excused) || (record?.historical_result?.lateReason ?? record?.late_reason) === 'transportation'
   return date > localDateKey() ? 'upcoming'
     : !session || !record || !result.required ? 'incomplete'
     : result.excusedAbsence ? 'excused'
+    : record.treat_withheld ? 'failed'
     : result.absence || result.onTime === false && !lateExcused || !record.historical_result && record.leave_intervals.some(interval => interval.permission === 'without') ? 'failed'
     : !record.historical_result && record.leave_intervals.some(interval => interval.permission === 'with') ? 'mixed'
     : result.entireStay === false ? 'failed'

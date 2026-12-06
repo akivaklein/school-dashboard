@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlarmClock, ArrowLeft, ArrowDown, ArrowUp, Check, CheckCheck, Clock3, LogIn, LogOut, Settings2, SlidersHorizontal, Star, Users, X, RefreshCw, RotateCcw, CircleCheck, CircleAlert } from 'lucide-react'
+import { AlarmClock, ArrowLeft, ArrowDown, ArrowUp, Check, CheckCheck, Clock3, LogIn, LogOut, Settings2, SlidersHorizontal, Star, Users, X, RefreshCw, RotateCcw, CircleCheck, CircleAlert, Flag, Gift } from 'lucide-react'
 import type { ShachrisSession, ShachrisSettings, ShachrisStartCorrectionState } from '../services/shachrisService'
 import type { ShachrisBackend } from '../services/shachrisBackend'
 import { calculateShachrisMinutesLate, calculateShachrisMinutesOut, completePresentShachrisRequirements, completeShachrisExpectation, hasMetShachrisExpectation, latestOpenShachrisLeave, localDateKey, nextShachrisSection, type ShachrisAssignment, type ShachrisRecord, type ShachrisStayAssignment } from '../utils/shachris'
@@ -75,6 +75,25 @@ export default function ShachrisWorkspace({ backend, liveOnly = false, students,
   const [lateExcused, setLateExcused] = useState(false)
   const [undoingArrival, setUndoingArrival] = useState<{ student: Student; record: ShachrisRecord; sessionId: string } | null>(null)
   const [arrivalCorrectionReason, setArrivalCorrectionReason] = useState('')
+  const [flagging, setFlagging] = useState<{ student: Student; record: ShachrisRecord; sessionId: string } | null>(null)
+  const [flagReason, setFlagReason] = useState<'talking' | 'not_davening' | 'other'>('talking')
+  const [flagNote, setFlagNote] = useState('')
+const treatGivenKey = `shachris-treat-given-${date}`
+const [treatGiven, setTreatGiven] = useState<number[]>([])
+const [hideTreatReasons, setHideTreatReasons] = useState<boolean>(() => { try { return localStorage.getItem('shachris-treat-hide-reasons') === '1' } catch { return false } })
+useEffect(() => { try { setTreatGiven(JSON.parse(localStorage.getItem(treatGivenKey) || '[]')) } catch { setTreatGiven([]) } }, [treatGivenKey])
+function toggleTreatGiven(studentId: number) {
+setTreatGiven(current => {
+const next = current.includes(studentId) ? current.filter(id => id !== studentId) : [...current, studentId]
+try { localStorage.setItem(treatGivenKey, JSON.stringify(next)) } catch { /* storage unavailable */ }
+return next
+})
+}
+function changeHideTreatReasons(hide: boolean) {
+setHideTreatReasons(hide)
+try { localStorage.setItem('shachris-treat-hide-reasons', hide ? '1' : '0') } catch { /* storage unavailable */ }
+}
+  const [showTreatList, setShowTreatList] = useState(false)
   const [arrivalCorrectionConfirmed, setArrivalCorrectionConfirmed] = useState(false)
   const canCorrectStart = canEdit
   const [correctingStart, setCorrectingStart] = useState(false)
@@ -238,6 +257,59 @@ export default function ShachrisWorkspace({ backend, liveOnly = false, students,
     }
   }
 
+  const treatReasonLabels = { talking: 'Talking / disturbing', not_davening: 'Not davening / following along', other: 'Other' } as const
+  function treatReasonText(record: ShachrisRecord) {
+    const label = record.treat_withheld_reason ? treatReasonLabels[record.treat_withheld_reason] : 'Flagged'
+    return record.treat_withheld_note ? `${label}: ${record.treat_withheld_note}` : label
+  }
+  function openTreatFlag(student: Student, record: ShachrisRecord) {
+    if (!session) return
+    setFlagging({ student, record, sessionId: session.id })
+    setFlagReason('talking')
+    setFlagNote('')
+    setError('')
+  }
+  async function setTreatHold(student: Student, record: ShachrisRecord, withheld: boolean, reason: 'talking' | 'not_davening' | 'other' | null, note: string) {
+    const setHold = backend.setShachrisTreatHold
+    if (!session || !setHold || liveActionsLocked) return false
+    const saved = await runAttendanceAction(() => setHold({ sessionId: session.id, studentId: record.student_id, revision: record.revision, withheld, reason, note, actorName }), withheld ? `${student.name}: no treat flagged.` : `${student.name}: flag cleared.`)
+    return Boolean(saved)
+  }
+  async function undoLeave(student: Student, record: ShachrisRecord) {
+const undo = backend.undoShachrisLeave
+if (!session || !undo || liveActionsLocked || !today) return
+await runAttendanceAction(() => undo({ sessionId: session.id, studentId: record.student_id, revision: record.revision, actorName }), `${student.name}: departure undone. Back In Shul.`)
+}
+async function submitTreatFlag() {
+    if (!flagging || flagging.sessionId !== session?.id) return
+    if (flagReason === 'other' && !flagNote.trim()) return
+    if (await setTreatHold(flagging.student, flagging.record, true, flagReason, flagNote)) setFlagging(null)
+  }
+  function treatGroups() {
+    const nameById = new Map(activeStudents.map(student => [Number(student.id), String(student.name || '')]))
+    const mine = records.filter(record => nameById.has(record.student_id))
+    const attended = (record: ShachrisRecord) => record.presence === 'present' || record.presence === 'left'
+    const byName = (left: ShachrisRecord, right: ShachrisRecord) => String(nameById.get(left.student_id)).localeCompare(String(nameById.get(right.student_id)))
+    return {
+      nameById,
+      held: mine.filter(record => attended(record) && record.treat_withheld).sort(byName),
+      earned: mine.filter(record => attended(record) && !record.treat_withheld && record.personally_cleared_at).sort(byName),
+      pending: mine.filter(record => attended(record) && !record.treat_withheld && !record.personally_cleared_at).sort(byName),
+    }
+  }
+  function printTreatList() {
+  const groups = treatGroups()
+  const esc = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  const names = (list: ShachrisRecord[]) => list.map(record => esc(String(groups.nameById.get(record.student_id))))
+  const earned = names(groups.earned)
+  const pending = names(groups.pending)
+  const w = window.open('', '_blank')
+  if (!w) return
+  w.document.write(`<html><head><title>Treat list</title><style>body{font-family:system-ui,sans-serif;padding:24px}ul{list-style:none;padding:0}li{margin:10px 0;font-size:18px;display:flex;align-items:center;gap:12px}.box{display:inline-block;width:20px;height:20px;border:2px solid #000;border-radius:3px}</style></head><body><h2>Treat list - ${esc(date)}</h2><ul>${earned.map(name => `<li><span class="box"></span>${name}</li>`).join('')}</ul>${pending.length ? `<h3>Not confirmed yet</h3><ul>${pending.map(name => `<li>${name}</li>`).join('')}</ul>` : ''}</body></html>`)
+  w.document.close()
+  w.print()
+}
+
   async function markCommunalMilestone(milestoneId: string) {
     if (!session || liveActionsLocked || busyRef.current) return
     busyRef.current = true
@@ -378,7 +450,7 @@ export default function ShachrisWorkspace({ backend, liveOnly = false, students,
   }
   async function saveLateReason() {
     if (!session || !currentLateRecord || !today) return
-    const saved = await runRecordEdit(() => backend.saveShachrisLateReason({ sessionId: session.id, studentId: currentLateRecord.student_id, reason: lateReason, note: lateReasonNote, excused: lateReason === 'excused' || lateExcused, actorName, revision: currentLateRecord.revision }), 'Late reason saved.')
+    const saved = await runRecordEdit(() => backend.saveShachrisLateReason({ sessionId: session.id, studentId: currentLateRecord.student_id, reason: lateReason, note: lateReasonNote, excused: lateReason === 'excused' || lateReason === 'transportation' || lateExcused, actorName, revision: currentLateRecord.revision }), 'Late reason saved.')
     if (saved) setEditingLateStudent(null)
   }
   async function openStartCorrection() {
@@ -449,7 +521,7 @@ export default function ShachrisWorkspace({ backend, liveOnly = false, students,
           { label: 'Need Attention', value: visibleRecords.filter(record => needsShachrisAttention(record, session?.started_at, graceMinutes)).length, detail: 'unmarked, unexcused, or out', tone: 'orange', icon: <CircleAlert size={21} /> },
         ].map(stat => <div className={`sh-live-stat ${stat.tone}`} key={stat.label}><span className="sh-stat-icon">{stat.icon}</span><div><strong>{stat.value}</strong><b>{stat.label}</b><small>{stat.detail}</small></div></div>)}
       </div>
-      <div className="sh-live-toolbar"><strong>{visibleRecords.length} students</strong><button className="sh-button sh-primary" disabled={liveActionsLocked || !today || !session?.started_at || !visibleRecords.some(record => !record.arrival_at && record.presence === 'unmarked')} onClick={() => void bulkArriveAtStart()}><Users size={16} /> Mark Visible In Shul at Hodu</button>{finishedAt ? <><span className="sh-save-status">Live session ended <time>{formatTime(finishedAt)}</time>.</span>{backend.reopenShachrisLiveSession && today && !session?.voided_at && canEdit && <button className="sh-button" disabled={locked} onClick={() => { setReopenReason(''); setReopenConfirmed(false); setReopening(true) }}><RotateCcw size={16} /> Reopen Live Session</button>}</> : backend.endShachrisLiveSession && <button className="sh-button" disabled={locked || !today || !session?.started_at} onClick={() => void endLiveSession()}><CircleCheck size={16} /> End Live Session</button>}</div>
+      <div className="sh-live-toolbar"><strong>{visibleRecords.length} students</strong><button type="button" className="sh-button" onClick={() => setShowTreatList(true)}><Gift size={15} /> Treat list</button><button className="sh-button sh-primary" disabled={liveActionsLocked || !today || !session?.started_at || !visibleRecords.some(record => !record.arrival_at && record.presence === 'unmarked')} onClick={() => void bulkArriveAtStart()}><Users size={16} /> Mark Visible In Shul at Hodu</button>{finishedAt ? <><span className="sh-save-status">Live session ended <time>{formatTime(finishedAt)}</time>.</span>{backend.reopenShachrisLiveSession && today && !session?.voided_at && canEdit && <button className="sh-button" disabled={locked} onClick={() => { setReopenReason(''); setReopenConfirmed(false); setReopening(true) }}><RotateCcw size={16} /> Reopen Live Session</button>}</> : backend.endShachrisLiveSession && <button className="sh-button" disabled={locked || !today || !session?.started_at} onClick={() => void endLiveSession()}><CircleCheck size={16} /> End Live Session</button>}</div>
       <details className="sh-progress-bulk"><summary><CheckCheck size={15} /> Davening Progress Tools <span>Secondary checklist actions</span></summary><div><strong>{visibleRecords.length} visible students</strong><button className="sh-button" disabled={locked || !presentRequirements.length} onClick={() => void updateRecords(presentRequirements)}><CheckCheck size={16} /> Complete Present Sections</button><select aria-label="Set rating for visible students" disabled={locked || !visibleRecords.length} value="" onChange={event => { const rating = event.target.value; void updateRecords(visibleRecords.map(record => ({ ...record, rating_id: rating }))) }}><option value="" disabled>Rate visible students</option>{config?.ratings.map(rating => <option key={rating.id} value={rating.id}>{rating.label}</option>)}</select></div></details>
       <div className="sh-live-grid" aria-busy={saving || loading}>
         {visibleStudents.map(student => {
@@ -470,12 +542,12 @@ export default function ShachrisWorkspace({ backend, liveOnly = false, students,
           return <article key={student.id} className="sh-live-card">
             <header className="sh-live-card-head"><span className="sh-student-avatar">{String(student.name || '?').split(/\s+/).map(part => part[0]).slice(0, 2).join('').toUpperCase()}</span><div className="sh-card-name"><strong>{student.name}</strong><span>{age === null ? 'Age not set' : `Age ${age}`}{record.stay_requirement.source === 'unassigned' ? ' · Requirement not set' : ''}</span></div><span className={`sh-presence-badge ${record.presence} ${record.absence_status === 'excused' ? 'excused' : ''}`}>{shachrisPresenceLabel(record)}</span></header>
             <div className="sh-stay-requirement"><span>Required until</span><strong>{record.stay_requirement.label}</strong>{record.stay_requirement.source === 'manual' && <small>{manualUntil} · Manual</small>}<button className="sh-adjust" disabled={saving || !today || Boolean(record.personally_cleared_at)} onClick={() => openStayRequirement(student, record)}><SlidersHorizontal size={14} /> Change requirement</button></div>
-            <div className="sh-card-attendance"><div className="sh-arrival-row"><Clock3 size={15} /><span>Arrived</span><strong>{formatTime(record.arrival_at)}</strong>{lateMinutes !== null && <b className={late ? `sh-late-pill ${record.late_excused ? 'excused' : ''}` : 'sh-present-pill'}>{late ? `${lateMinutes || '<1'} min late${record.late_excused ? ' - Excused' : ''}` : 'On time'}</b>}</div>
+            <div className="sh-card-attendance"><div className="sh-arrival-row"><Clock3 size={15} /><span>Arrived</span><strong>{formatTime(record.arrival_at)}</strong>{lateMinutes !== null && <b className={late ? `sh-late-pill ${record.late_excused || record.late_reason === 'transportation' ? 'excused' : ''}` : 'sh-present-pill'}>{late ? `${lateMinutes || '<1'} min late${record.late_excused ? ' - Excused' : ''}` : 'On time'}</b>}</div>
             {backend.undoShachrisArrival && canEdit && today && session?.started_at && !finishedAt && record.presence === 'present' && record.arrival_at && <button className="sh-button" disabled={liveActionsLocked} onClick={() => { setUndoingArrival({ student, record, sessionId: session.id }); setArrivalCorrectionReason(''); setArrivalCorrectionConfirmed(false) }}><RotateCcw size={15} /> Undo Arrival</button>}
             {late && <div className="sh-late-reason-row"><span>{record.late_reason === 'transportation' ? 'Transportation' : record.late_reason === 'excused' ? 'Excused' : record.late_reason === 'other' ? record.late_reason_note || 'Other' : 'No Reason'}</span><button className="sh-adjust" disabled={locked || !today} onClick={() => openLateReason(student, record)}><SlidersHorizontal size={13} /> Late reason</button></div>}
             {!record.arrival_at && record.presence !== 'left' && <label className="sh-nonattendance">Status<select aria-label={`${student.name}: Shul status`} value={record.presence === 'unmarked' ? 'unmarked' : record.absence_status || 'absent'} disabled={liveActionsLocked || !today || !session?.started_at} onChange={event => session && void runAttendanceAction(() => backend.setShachrisAbsence({ sessionId: session.id, studentId: record.student_id, status: event.target.value as NonNullable<ShachrisRecord['absence_status']> | 'unmarked', actorName, revision: record.revision }), 'Shul status saved.')}><option value="unmarked">Not Marked</option><option value="absent">Absent</option><option value="excused">Excused from Shul</option><option value="not_in_shul">Not in Shul</option></select></label>}
             </div>
-            {record.presence === 'left' && openLeave && <div className={`sh-current-leave ${openLeave.permission === 'without' ? 'without' : 'with'}`}><LogOut size={15} /><span>Left {formatTime(openLeave.leftAt)}</span><b>{openLeave.permission === 'with' ? 'With permission' : 'Without permission'}</b><strong className={totalOutClass}>{formatMinutes(minutesOut)} total out</strong></div>}
+            {record.presence === 'left' && openLeave && <div className={`sh-current-leave ${openLeave.permission === 'without' ? 'without' : 'with'}`}><LogOut size={15} /><span>Left {formatTime(openLeave.leftAt)}</span><b>{openLeave.permission === 'with' ? 'With permission' : 'Without permission'}</b><strong className={totalOutClass}>{formatMinutes(minutesOut)} total out</strong>{backend.undoShachrisLeave && <button type="button" className="sh-treat-clear" disabled={liveActionsLocked || !today} onClick={() => void undoLeave(student, record)}>Undo</button>}</div>}
             {record.presence === 'left' && !openLeave && <div className="sh-current-leave unknown"><LogOut size={15} /><span>Currently out</span><b>Departure time / permission not recorded</b><strong className={totalOutClass}>{formatMinutes(minutesOut)} total out</strong></div>}
             {record.last_return_at && <div className={`sh-return-row ${lastReturnedLeave?.permission === 'without' ? 'without' : lastReturnedLeave ? 'with' : ''}`}><RotateCcw size={14} /><span>Last returned</span><strong>{formatTime(record.last_return_at)}</strong><span className={totalOutClass}>Total out {formatMinutes(minutesOut)}</span></div>}
             <div className={`sh-requirement-result ${record.personally_cleared_at ? 'met' : readyForCheck ? 'ready' : 'pending'}`}>
@@ -487,6 +559,18 @@ export default function ShachrisWorkspace({ backend, liveOnly = false, students,
             <div className="sh-live-actions">
               {record.presence === 'left' ? <button className="sh-button sh-return-button" disabled={liveActionsLocked || !today || !session?.started_at} onClick={() => recordEvent('returned')}><RotateCcw size={16} /> Returned</button> : record.presence !== 'present' ? <button className="sh-button sh-arrive-button" disabled={liveActionsLocked || !today || !session?.started_at} onClick={() => recordEvent('arrival')}><LogIn size={16} /> In Shul / Arrived</button> : <><button className="sh-button sh-leave-permitted" disabled={liveActionsLocked || !today} onClick={() => recordEvent('left', 'with')}><LogOut size={15} /> Left With Permission</button><button className="sh-button sh-leave-unpermitted" disabled={liveActionsLocked || !today} onClick={() => recordEvent('left', 'without')}><LogOut size={15} /> Left Without Permission</button></>}
             </div>
+            {(record.presence === 'present' || record.presence === 'left') && (backend.setShachrisTreatHold || record.treat_withheld) && (
+              <div className={`sh-treat-row${record.treat_withheld ? ' withheld' : ''}`}>
+                {record.treat_withheld ? (
+                  <>
+                    <span className="sh-treat-flag"><Flag size={14} /> No treat today - {treatReasonText(record)}</span>
+                    <button type="button" className="sh-treat-clear" disabled={liveActionsLocked || !today} onClick={() => void setTreatHold(student, record, false, null, '')}>Clear</button>
+                  </>
+                ) : (
+                  <button type="button" className="sh-button sh-treat-button" disabled={liveActionsLocked || !today} onClick={() => openTreatFlag(student, record)}><Flag size={14} /> Flag</button>
+                )}
+              </div>
+            )}
             <details className="sh-progress-card"><summary><CheckCheck size={15} /><span>Davening Progress</span><small>Next: {next?.label || 'Checklist complete'}</small></summary><div className="sh-progress-card-body"><div className="sh-section-checks">{config.sections.map(section => <label key={section.id} className={record.expectation.sectionIds.includes(section.id) ? 'required' : 'extra'}><input type="checkbox" aria-label={`${student.name}: ${section.label}`} checked={record.said_section_ids.includes(section.id)} disabled={locked} onChange={event => void updateRecords([{ ...record, said_section_ids: event.target.checked ? [...record.said_section_ids, section.id] : record.said_section_ids.filter(id => id !== section.id) }])} />{section.label}{!record.expectation.sectionIds.includes(section.id) && <span>extra</span>}</label>)}</div><button disabled={locked || hasMetShachrisExpectation(record)} className="sh-complete" onClick={() => void updateRecords([completeShachrisExpectation(record)])}><Check size={14} />{hasMetShachrisExpectation(record) ? 'Sections complete' : 'Complete required sections'}</button><label className="sh-progress-rating">Rating<select aria-label={`${student.name}: progress rating`} value={record.rating_id} disabled={locked} onChange={event => void updateRecords([{ ...record, rating_id: event.target.value }])}><option value="">Unrated</option>{config.ratings.map(rating => <option key={rating.id} value={rating.id}>{rating.label}</option>)}</select></label><button className="sh-adjust" onClick={() => openExpectation(student, record)} disabled={saving}><SlidersHorizontal size={14} /> Progression history / edit</button></div></details>
           </article>
         })}
@@ -525,7 +609,50 @@ export default function ShachrisWorkspace({ backend, liveOnly = false, students,
       <label className="sh-check-label"><input type="checkbox" aria-label="Confirm accidental arrival" checked={arrivalCorrectionConfirmed} disabled={liveActionsLocked} onChange={event => setArrivalCorrectionConfirmed(event.target.checked)} />This arrival was marked by mistake</label>
       <button type="submit" className="sh-button sh-primary" disabled={liveActionsLocked || !arrivalCorrectionConfirmed || !arrivalCorrectionReason.trim()}>Confirm Undo Arrival</button>
     </form></section></div>}
-    {editingLateStudent && currentLateRecord && <div className="sh-drawer-backdrop sh-late-backdrop"><section className="sh-drawer sh-late-dialog" role="dialog" aria-modal="true" aria-label="Late arrival reason" onKeyDown={event => { if (event.key === 'Escape' && !saving) setEditingLateStudent(null) }}><header><div><h2>{editingLateStudent.name}</h2><span>{currentLateRecord.late_minutes || '<1'} min late</span></div><button className="sh-icon" title="Close late reason" aria-label="Close late reason" disabled={saving} onClick={() => setEditingLateStudent(null)}><X size={20} /></button></header><div className="sh-drawer-content">{error && <div role="alert" className="sh-error">{error}</div>}<label>Late reason<select aria-label="Late arrival reason option" autoFocus value={lateReason} disabled={locked} onChange={event => { const value = event.target.value as typeof lateReason; setLateReason(value); setLateExcused(value === 'excused') }}><option value="transportation">Transportation</option><option value="excused">Excused</option><option value="no_reason">No Reason</option><option value="other">Other</option></select></label>{lateReason === 'other' && <label>Other reason<input aria-label="Other late reason" maxLength={500} value={lateReasonNote} disabled={locked} onChange={event => setLateReasonNote(event.target.value)} /></label>}<label className="sh-check-label"><input type="checkbox" aria-label="Excused late arrival" checked={lateReason === 'excused' || lateExcused} disabled={locked || lateReason === 'excused' || lateReason === 'no_reason'} onChange={event => setLateExcused(event.target.checked)} />Excused</label><button className="sh-button sh-primary" disabled={locked || !today} onClick={() => void saveLateReason()}><Check size={16} /> Save Reason</button></div></section></div>}
+    {flagging && view === 'live' && today && canEdit && !finishedAt && session?.id === flagging.sessionId && (
+        <div className="sh-drawer-backdrop">
+          <section className="sh-drawer" role="dialog" aria-modal="true" aria-label="Flag no treat" onKeyDown={event => { if (event.key === 'Escape' && !saving) setFlagging(null) }}>
+            <header>
+              <h2>No treat: {flagging.student.name}</h2>
+              <button type="button" className="sh-icon" aria-label="Close flag" disabled={saving} onClick={() => setFlagging(null)}><X size={20} /></button>
+            </header>
+            <form className="sh-drawer-content" onSubmit={event => { event.preventDefault(); void submitTreatFlag() }}>
+              <p>He stayed, but did not earn the treat. His day will no longer show green, and he will be listed under Held back in the Treat list. You can clear this later.</p>
+              {error && <div className="sh-error" role="alert">{error}</div>}
+              {(['talking', 'not_davening', 'other'] as const).map(reason => (
+                <label key={reason} className="sh-check-label"><input type="radio" name="treat-reason" checked={flagReason === reason} disabled={saving} onChange={() => setFlagReason(reason)} />{treatReasonLabels[reason]}</label>
+              ))}
+              <label>Note {flagReason === 'other' ? '(required)' : '(optional)'}<input autoFocus maxLength={500} value={flagNote} disabled={saving} onChange={event => setFlagNote(event.target.value)} /></label>
+              <button type="submit" className="sh-button sh-primary" disabled={saving || liveActionsLocked || (flagReason === 'other' && !flagNote.trim())}>Save flag</button>
+            </form>
+          </section>
+        </div>
+      )}
+      {showTreatList && (() => {
+        const groups = treatGroups()
+        const nameOf = (record: ShachrisRecord) => groups.nameById.get(record.student_id)
+        return (
+          <div className="sh-drawer-backdrop">
+            <section className="sh-drawer" role="dialog" aria-modal="true" aria-label="Treat list" onKeyDown={event => { if (event.key === 'Escape') setShowTreatList(false) }}>
+              <header>
+                <h2>Treat list</h2>
+                <button type="button" className="sh-icon" aria-label="Close treat list" onClick={() => setShowTreatList(false)}><X size={20} /></button>
+              </header>
+              <div className="sh-drawer-content sh-treat-groups">
+                <label className="sh-treat-hide"><input type="checkbox" checked={hideTreatReasons} onChange={event => changeHideTreatReasons(event.target.checked)} /> Hide reasons (for whoever hands out treats)</label>
+<h3>Held back - no treat ({groups.held.length})</h3>
+                {groups.held.length === 0 ? <p className="sh-muted">Nobody flagged.</p> : <ul>{groups.held.map(record => <li key={record.student_id}><strong>{nameOf(record)}</strong>{hideTreatReasons ? null : <> - {treatReasonText(record)}</>}</li>)}</ul>}
+                <h3>Earned the treat ({groups.earned.filter(record => treatGiven.includes(record.student_id)).length} of {groups.earned.length} given)</h3>
+                {groups.earned.length === 0 ? <p className="sh-muted">Nobody confirmed yet.</p> : <ul>{groups.earned.map(record => <li key={record.student_id} className={`sh-treat-item${treatGiven.includes(record.student_id) ? ' given' : ''}`}><label><input type="checkbox" checked={treatGiven.includes(record.student_id)} onChange={() => toggleTreatGiven(record.student_id)} /> {nameOf(record)}</label></li>)}</ul>}
+                <h3>Not confirmed yet ({groups.pending.length})</h3>
+                {groups.pending.length === 0 ? <p className="sh-muted">Everyone present is confirmed.</p> : <ul>{groups.pending.map(record => <li key={record.student_id}>{nameOf(record)}</li>)}</ul>}
+                <button type="button" className="sh-button" onClick={printTreatList}>Print</button>
+              </div>
+            </section>
+          </div>
+        )
+      })()}
+    {editingLateStudent && currentLateRecord && <div className="sh-drawer-backdrop sh-late-backdrop"><section className="sh-drawer sh-late-dialog" role="dialog" aria-modal="true" aria-label="Late arrival reason" onKeyDown={event => { if (event.key === 'Escape' && !saving) setEditingLateStudent(null) }}><header><div><h2>{editingLateStudent.name}</h2><span>{currentLateRecord.late_minutes || '<1'} min late</span></div><button className="sh-icon" title="Close late reason" aria-label="Close late reason" disabled={saving} onClick={() => setEditingLateStudent(null)}><X size={20} /></button></header><div className="sh-drawer-content">{error && <div role="alert" className="sh-error">{error}</div>}<label>Late reason<select aria-label="Late arrival reason option" autoFocus value={lateReason} disabled={locked} onChange={event => { const value = event.target.value as typeof lateReason; setLateReason(value); setLateExcused(value === 'excused' || value === 'transportation') }}><option value="transportation">Transportation</option><option value="excused">Excused</option><option value="no_reason">No Reason</option><option value="other">Other</option></select></label>{lateReason === 'other' && <label>Other reason<input aria-label="Other late reason" maxLength={500} value={lateReasonNote} disabled={locked} onChange={event => setLateReasonNote(event.target.value)} /></label>}<label className="sh-check-label"><input type="checkbox" aria-label="Excused late arrival" checked={lateReason === 'excused' || lateExcused} disabled={locked || lateReason === 'excused' || lateReason === 'transportation' || lateReason === 'no_reason'} onChange={event => setLateExcused(event.target.checked)} />Excused</label><button className="sh-button sh-primary" disabled={locked || !today} onClick={() => void saveLateReason()}><Check size={16} /> Save Reason</button></div></section></div>}
     {editingStayStudent && currentStayRecord && config && <div className="sh-drawer-backdrop"><section className="sh-drawer" role="dialog" aria-modal="true" aria-label="Stay requirement override"><header><div><h2>{editingStayStudent.name}</h2><span>Shachris Stay Requirement</span></div><button className="sh-icon" title="Close requirement" aria-label="Close stay requirement" disabled={saving} onClick={() => setEditingStayStudent(null)}><X size={20} /></button></header><div className="sh-drawer-content">{stayHistoryError && <div role="alert" className="sh-error">{stayHistoryError}</div>}<label>Required until<select aria-label="Required until milestone" value={stayRequirementId} disabled={locked || !today} onChange={event => setStayRequirementId(event.target.value)}>{config.stayMilestones.filter(milestone => milestone.id !== 'hodu').map(milestone => <option key={milestone.id} value={milestone.id}>{milestone.label}</option>)}</select></label><fieldset><legend>Apply to</legend><label className="sh-check-label"><input type="radio" name="stay-duration" checked={stayDuration === 'today'} disabled={locked || !today} onChange={() => setStayDuration('today')} />Today only</label><label className="sh-check-label"><input type="radio" name="stay-duration" checked={stayDuration === 'future'} disabled={locked || !today} onChange={() => setStayDuration('future')} />Today and future</label></fieldset><label>Reason / Note<input aria-label="Stay requirement reason" value={stayReason} disabled={locked || !today} onChange={event => setStayReason(event.target.value)} /></label><div className="sh-progression-buttons"><button className="sh-button sh-primary" disabled={locked || !today} onClick={() => void saveStayRequirement('manual')}><Check size={16} /> Save Override</button><button className="sh-button" disabled={locked || !today} onClick={() => void saveStayRequirement('default')}><RefreshCw size={15} /> Use Age Default</button></div><h3>Requirement History</h3>{stayHistoryLoading && <p>Loading...</p>}{!stayHistoryLoading && !stayHistory.length && <p className="sh-muted">No individual stay changes yet</p>}{stayHistory.map(entry => <div className="sh-history-entry" key={entry.id}><strong>{entry.mode === 'default' ? 'Returned to age default' : config.stayMilestones.find(milestone => milestone.id === entry.required_until)?.label || entry.required_until}</strong><span>{entry.effective_date} / {entry.actor_name} / {entry.duration === 'today' ? 'Today only' : 'Today and future'}</span>{entry.reason && <p>{entry.reason}</p>}</div>)}</div></section></div>}
     {editingStudent && config && currentRecord && <div className="sh-drawer-backdrop"><section className="sh-drawer" role="dialog" aria-modal="true" aria-label="Davening Progress"><header><div><h2>{editingStudent.name}</h2><span>Secondary Davening Progress</span></div><button className="sh-icon" title="Close progress" aria-label="Close expectation" disabled={saving} onClick={() => setEditingStudent(null)}><X size={20} /></button></header>
       <div className="sh-drawer-content">{error && <div className="sh-error" role="alert">{error}</div>}<label>Current progress milestone<select aria-label="Current milestone" value={milestoneId} disabled={locked || !today} onChange={event => selectMilestone(event.target.value)}>{config.milestones.map(milestone => <option key={milestone.id} value={milestone.id}>{milestone.label}</option>)}</select></label><div className="sh-progression-buttons"><button className="sh-button" disabled={locked || !today || selectedMilestoneIndex <= 0} onClick={() => selectMilestone(config.milestones[selectedMilestoneIndex - 1].id)}><ArrowDown size={16} /> Lower</button><button className="sh-button" disabled={locked || !today || selectedMilestoneIndex >= config.milestones.length - 1} onClick={() => selectMilestone(config.milestones[selectedMilestoneIndex + 1].id)}><ArrowUp size={16} /> Advance</button></div><fieldset disabled={locked || !today}><legend>Sections required for progress</legend>{config.sections.map(section => <label className="sh-check-label" key={section.id}><input type="checkbox" checked={requiredIds.includes(section.id)} onChange={event => setRequiredIds(previous => event.target.checked ? [...previous, section.id] : previous.filter(id => id !== section.id))} />{section.label}</label>)}</fieldset><label>Reason / Note<input aria-label="Expectation change reason" value={reason} disabled={locked || !today} onChange={event => setReason(event.target.value)} /></label><fieldset disabled={locked || !today}><legend>Apply to</legend><label className="sh-check-label"><input type="radio" name="progress-duration" checked={duration === 'today'} onChange={() => setDuration('today')} />Today only</label><label className="sh-check-label"><input type="radio" name="progress-duration" checked={duration === 'future'} onChange={() => setDuration('future')} />Today and future</label></fieldset><div className="sh-progression-buttons"><button className="sh-button sh-primary" disabled={locked || !today || !requiredIds.length} onClick={() => void changeExpectation('manual')}><Check size={16} /> Save Progress Override</button><button className="sh-button" disabled={locked || !today} onClick={() => void changeExpectation('default')}><RefreshCw size={15} /> Use Progress Default</button></div>

@@ -122,6 +122,15 @@ export async function undoShachrisArrival(input: { sessionId: string; studentId:
   return data as ShachrisRecord
 }
 
+export async function setShachrisTreatHold(input: { sessionId: string; studentId: number; revision: number; withheld: boolean; reason: 'talking' | 'not_davening' | 'other' | null; note: string; actorName: string }): Promise<ShachrisRecord> {
+  const { data, error } = await supabase.rpc('shachris_set_treat_hold', {
+    p_session_id: input.sessionId, p_student_id: input.studentId, p_revision: input.revision,
+    p_withheld: input.withheld, p_reason: input.reason, p_note: input.note.trim(), p_actor_name: input.actorName,
+  })
+  if (error) throw error
+  return data as ShachrisRecord
+}
+
 export async function endShachrisLiveSession(sessionId: string, actorName: string): Promise<ShachrisSession> {
   const { data, error } = await supabase.rpc('shachris_end_live_session', { p_session_id: sessionId, p_actor_name: actorName })
   if (error) throw error
@@ -217,7 +226,7 @@ export const secureShachrisBackend: ShachrisBackend = {
   saveShachrisHistoricalDay, loadShachrisDayAudit,
   loadShachrisHistory,
   loadShachrisSettings, openShachrisSession, saveShachrisRecords, startShachrisSession,
-  bulkArriveAtShachrisStart, recordShachrisPresenceEvent, markShachrisMilestone, endShachrisLiveSession, undoShachrisArrival,
+  bulkArriveAtShachrisStart, recordShachrisPresenceEvent, markShachrisMilestone, endShachrisLiveSession, undoShachrisArrival, setShachrisTreatHold, undoShachrisLeave,
   saveShachrisExpectation, loadShachrisProgression, loadShachrisStayHistory,
   saveShachrisStayRequirement, saveShachrisSettings,
   saveShachrisLateReason, setShachrisAbsence, confirmShachrisClearance,
@@ -232,4 +241,11 @@ export const secureShachrisBackend: ShachrisBackend = {
       canCorrectStart: ranks.indexOf(String(data?.attendance)) >= 3,
     }
   },
+}
+export async function undoShachrisLeave(input: { sessionId: string; studentId: number; revision: number; actorName: string }): Promise<ShachrisRecord> {
+  const { data, error } = await supabase.rpc('shachris_undo_leave', {
+    p_session_id: input.sessionId, p_student_id: input.studentId, p_revision: input.revision, p_actor_name: input.actorName,
+  })
+  if (error) throw error
+  return data as ShachrisRecord
 }
