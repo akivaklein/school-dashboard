@@ -35,6 +35,7 @@ export default function TeacherCardsSection() {
   const [uname, setUname] = useState('')
   const [pw, setPw] = useState('')
   const [shownPw, setShownPw] = useState('')
+  const [copyFrom, setCopyFrom] = useState('')
   const [perms, setPerms] = useState<PermissionMatrix | null>(null)
   const [permFor, setPermFor] = useState('')
   const [events, setEvents] = useState<{ student_id: number; staff_name: string; points_delta: number; created_at: string }[] | null>(null)
@@ -146,6 +147,17 @@ export default function TeacherCardsSection() {
       setUsers(null); setPermFor(''); flash(targets.length > 1 ? 'Saved for all teachers that have a login' : 'Permissions saved')
     } catch (e: any) { flash(e.message || 'Could not save permissions') }
   }
+  const copyBehaviors = async () => {
+    const from = classes.find(c => c.id === copyFrom), to = classes.find(c => c.id === behCls)
+    if (!from || !to || from.id === to.id) return flash('Pick a different class to copy from')
+    if (!window.confirm('Replace the behaviors in ' + to.name + ' with the ones from ' + from.name + '?')) return
+    try {
+      const src = await loadClassBehaviors(from.id, false)
+      for (const b of behs) await saveClassBehavior(to.id, { label: b.label, points: b.points, sort_order: b.sort_order, enabled: false }, b, true)
+      for (const b of src) await saveClassBehavior(to.id, { label: b.label, points: b.points, sort_order: b.sort_order, enabled: true })
+      flash('Copied from ' + from.name); refreshBehs()
+    } catch (e: any) { flash(e.message || 'Could not copy') }
+  }
   const infoFor = (te: typeof TEACHERS[number]) => {
     const cl = classes.filter(c => te.re.test(c.teacher || ''))
     const ids = new Set(cl.flatMap(c => [...assign, ...extra].filter(r => r.class_id === c.id).map(r => r.student_id)))
@@ -222,6 +234,7 @@ export default function TeacherCardsSection() {
             <div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10, flexWrap: 'wrap' }}><b>Behaviors for class</b>
                 <select value={behCls} onChange={e => setBehCls(e.target.value)} style={inp}>{myClasses.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+                <span style={{ flex: 1 }} /><select value={copyFrom} onChange={e => setCopyFrom(e.target.value)} style={inp}><option value="">Copy from...</option>{classes.filter(c => c.id !== behCls).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select><button style={btn} onClick={copyBehaviors}>Copy behaviors</button>
                 {msg && <span style={{ ...muted, color: '#16794a' }}>{msg}</span>}</div>
               <div style={box}>
                 {behs.length === 0 ? <div style={muted}>No behaviors for this class yet.</div> : behs.map(b => (
