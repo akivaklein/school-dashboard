@@ -63,11 +63,13 @@ export default function TeacherCardsSection() {
   const t = TEACHERS[ti]
   const myClasses = useMemo(() => classes.filter(c => t.re.test(c.teacher || '')), [classes, t])
   const nameOf = (s: any) => s.name || [s.first_name, s.last_name].filter(Boolean).join(' ') || ('Student ' + s.id)
-  const rosterOf = (classId: string) => {
-    const ids = new Set([...assign, ...extra].filter(r => r.class_id === classId).map(r => r.student_id))
-    return students.filter(s => ids.has(s.id)).map(nameOf).sort()
+  const divIds = (divKey?: string) => new Set(assign.filter(r => classes.find(c => c.id === r.class_id)?.division_key === divKey).map(r => r.student_id))
+  const membersOf = (classId: string) => {
+    const ok = divIds(classes.find(c => c.id === classId)?.division_key)
+    return [...new Set([...assign, ...extra].filter(r => r.class_id === classId && ok.has(r.student_id)).map(r => r.student_id))]
   }
-  const totalBoys = new Set(myClasses.flatMap(c => [...assign, ...extra].filter(r => r.class_id === c.id).map(r => r.student_id))).size
+  const rosterOf = (classId: string) => { const ids = new Set(membersOf(classId)); return students.filter(s => ids.has(s.id)).map(nameOf).sort() }
+  const totalBoys = new Set(myClasses.flatMap(c => membersOf(c.id))).size
 
   useEffect(() => { setBehCls(myClasses[0]?.id || '') }, [ti, classes])
   const refreshBehs = async () => { if (behCls) setBehs(await loadClassBehaviors(behCls, false).catch(() => [])); else setBehs([]) }
@@ -93,7 +95,7 @@ export default function TeacherCardsSection() {
   const planChanges = () => {
     const c = classes.find(x => x.id === pick); if (!c) return null
     const subj = subjectOf(c.name); const mv: [any, any][] = []; const ad: any[] = []; const rm: any[] = []
-    students.forEach(st => { const inHere = extra.some(e => e.student_id === st.id && e.class_id === c.id); const want = picked.has(st.id)
+    students.filter(st => divIds(c.division_key).has(st.id)).forEach(st => { const inHere = extra.some(e => e.student_id === st.id && e.class_id === c.id); const want = picked.has(st.id)
       if (want && !inHere) { const cur = extraClassOf(st.id, subj); cur ? mv.push([st, cur]) : ad.push(st) } else if (!want && inHere) rm.push(st) })
     return { c, mv, ad, rm }
   }
@@ -159,7 +161,7 @@ export default function TeacherCardsSection() {
   }
   const infoFor = (te: typeof TEACHERS[number]) => {
     const cl = classes.filter(c => te.re.test(c.teacher || ''))
-    const ids = new Set(cl.flatMap(c => [...assign, ...extra].filter(r => r.class_id === c.id).map(r => r.student_id)))
+    const ids = new Set(cl.flatMap(c => membersOf(c.id)))
     return { cl, boys: ids.size }
   }
   if (loading) return <div style={{ padding: 16 }}>Loading teachers...</div>
@@ -213,10 +215,10 @@ export default function TeacherCardsSection() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}><span style={{ fontSize: 11, fontWeight: 800, letterSpacing: '.06em', textTransform: 'uppercase', color: '#64748b' }}>{c.name} ({r.length})</span><span style={{ flex: 1 }} /><button style={{ ...btn, background: '#2563eb', color: '#fff', borderColor: '#2563eb' }} onClick={() => startPick(c)}>Add / change students</button></div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(190px,1fr))', gap: 6 }}>{r.length ? r.map(n => <div key={n} style={{ border: '1px solid #e2e8f0', borderRadius: 9, padding: '6px 8px', fontSize: 13 }}>{n}</div>) : <div style={muted}>Nobody</div>}</div>
                 {pick === c.id && <div style={{ ...box, marginTop: 10 }}>
-                  <div style={{ fontWeight: 700, marginBottom: 6 }}>Choose students for {c.name}</div>
+                  <div style={{ fontWeight: 700, marginBottom: 6 }}>Choose students for {c.name} <span style={muted}>({divIds(c.division_key).size} boys in this division)</span></div>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search..." style={{ ...inp, width: 200 }} /><span style={muted}>Ticked = in this class. Ticking a boy who is in another {subjectOf(c.name) === 'Math' ? 'Math' : subjectOf(c.name) === 'Reading' ? 'Reading' : 'Gemara/Mishna'} class moves him here.</span></div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(210px,1fr))', gap: 6 }}>
-                    {students.filter(st => nameOf(st).toLowerCase().includes(q.toLowerCase())).sort((x, y) => nameOf(x).localeCompare(nameOf(y))).map(st => { const cur = extraClassOf(st.id, subjectOf(c.name)); const here = cur?.id === c.id
+                    {students.filter(st => divIds(c.division_key).has(st.id) && nameOf(st).toLowerCase().includes(q.toLowerCase())).sort((x, y) => nameOf(x).localeCompare(nameOf(y))).map(st => { const cur = extraClassOf(st.id, subjectOf(c.name)); const here = cur?.id === c.id
                       return <label key={st.id} style={{ display: 'flex', gap: 8, alignItems: 'center', border: '1px solid #e2e8f0', borderRadius: 9, padding: '6px 8px', fontSize: 13 }}>
                         <input type="checkbox" checked={picked.has(st.id)} onChange={e => { const n = new Set(picked); e.target.checked ? n.add(st.id) : n.delete(st.id); setPicked(n) }} />
                         <span style={{ flex: 1 }}>{nameOf(st)}</span><span style={muted}>{cur && !here ? (picked.has(st.id) ? 'moves from ' + cur.name : 'in ' + cur.name) : ''}</span></label> })}
@@ -256,7 +258,7 @@ export default function TeacherCardsSection() {
             if (!events) return <div style={muted}>Loading points...</div>
             const from = rangeStart()
             const inRange = events.filter(e => new Date(e.created_at).getTime() >= from && e.points_delta > 0)
-            const myIds = new Set(myClasses.flatMap(c => [...assign, ...extra].filter(r => r.class_id === c.id).map(r => r.student_id)))
+            const myIds = new Set(myClasses.flatMap(c => membersOf(c.id)))
             const mine = inRange.filter(e => t.re.test(e.staff_name || ''))
             const given = mine.reduce((a, e) => a + e.points_delta, 0)
             const gotPts = new Set(mine.map(e => e.student_id)).size

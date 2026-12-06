@@ -35,7 +35,8 @@ export default function StudentCardsSection() {
       supabase.from('student_class_assignments').select('student_id,class_id').then(r => r.data || []),
       loadAdditionalClassMemberships().catch(() => []),
     ]).then(([s, c, a, x]) => {
-      const sorted = (s as any[]).sort((p, q) => nameOf(p).localeCompare(nameOf(q)))
+      const withClass = new Set((a as any[]).map(r => r.student_id))
+      const sorted = (s as any[]).filter(x => withClass.has(x.id)).sort((p, q) => nameOf(p).localeCompare(nameOf(q)))
       setStudents(sorted); setClasses(c); setAssign(a as any[]); setExtra(x as any[]); setSid(sorted[0]?.id ?? null); setLoading(false)
     })
   }, [])
