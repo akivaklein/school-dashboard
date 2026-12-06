@@ -358,7 +358,7 @@ export function shachrisDayTone(date: string, session?: ShachrisHistorySession, 
     : !record.historical_result && record.leave_intervals.some(interval => interval.permission === 'with') ? 'mixed'
     : result.entireStay === false ? 'failed'
     : result.onTime === null || result.entireStay === null ? 'incomplete'
-    : result.onTime === false && lateExcused ? 'excused'
+    : result.onTime === false && lateExcused ? ((record?.historical_result?.lateReason ?? record?.late_reason) === 'transportation' ? 'good' : 'excused')
     : 'good'
 }
 
