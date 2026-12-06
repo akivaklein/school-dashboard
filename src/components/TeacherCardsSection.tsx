@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabaseClient'
 import { loadClasses, type PersistedClass } from '../services/schoolStructureService'
 import { loadAdditionalClassMemberships, addStudentToClass, removeStudentFromClass } from '../services/classMembershipService'
-import { listDashboardUsers, createClassroomUser, setClassroomUserPassword, type ManagedDashboardUser } from '../services/userManagementService'
-import { mergePermissionsForRole } from '../utils/permissions'
+import { listDashboardUsers, updateDashboardUser, createClassroomUser, setClassroomUserPassword, type ManagedDashboardUser } from '../services/userManagementService'
+import { mergePermissionsForRole, PERMISSION_SECTIONS, PERMISSION_LEVELS, type PermissionMatrix } from '../utils/permissions'
 import { loadClassBehaviors, saveClassBehavior, type ClassBehaviorOption } from '../services/classBehaviorOptionsService'
 
 const TEACHERS = [
@@ -12,7 +12,7 @@ const TEACHERS = [
   { label: 'Rabbi Klein', shift: 'Afternoon', re: /rabbi\s+.*klein/i },
   { label: 'Rabbi Markowitz', shift: 'Afternoon', re: /rabbi\s+.*(markow|markov)/i },
 ]
-const TABS = ['Overview', 'Classes & Students', 'Behaviors', 'Points & Averages', 'Login']
+const TABS = ['Overview', 'Classes & Students', 'Behaviors', 'Points & Averages', 'Permissions', 'Login']
 const box: React.CSSProperties = { border: '1px solid #e2e8f0', borderRadius: 12, padding: 12, background: '#fff' }
 const muted: React.CSSProperties = { color: '#64748b', fontSize: 12 }
 const inp: React.CSSProperties = { padding: '6px 9px', border: '1px solid #e2e8f0', borderRadius: 8, fontSize: 13 }
@@ -35,6 +35,8 @@ export default function TeacherCardsSection() {
   const [uname, setUname] = useState('')
   const [pw, setPw] = useState('')
   const [shownPw, setShownPw] = useState('')
+  const [perms, setPerms] = useState<PermissionMatrix | null>(null)
+  const [permFor, setPermFor] = useState('')
   const [events, setEvents] = useState<{ student_id: number; staff_name: string; points_delta: number; created_at: string }[] | null>(null)
   const [range, setRange] = useState<'day' | 'week' | 'month'>('day')
   const [behCls, setBehCls] = useState('')
@@ -131,6 +133,18 @@ export default function TeacherCardsSection() {
       await createClassroomUser({ displayName: t.label, username: uname.trim().toLowerCase(), password: pw, role: 'teacher', classIds: myClasses.map(c => c.id), permissions: mergePermissionsForRole('teacher', undefined as any) })
       setShownPw(pw); setPw(''); setUsers(null); flash('Login created. Copy the password now, it will not be shown again.')
     } catch (e: any) { flash(e.message || 'Could not create login') }
+  }
+  useEffect(() => { if (tab === 'Permissions' && !users) loadUsers() }, [tab, users])
+  const loginOf = (te: typeof TEACHERS[number]) => (users || []).find(u => te.re.test(u.displayName || ''))
+  useEffect(() => { const u = users ? loginOf(t) : undefined; if (u && permFor !== u.id) { setPerms(mergePermissionsForRole(u.role, u.permissions)); setPermFor(u.id) } }, [users, ti, tab])
+  const savePerms = async (targets: typeof TEACHERS) => {
+    if (!perms || !users) return
+    try {
+      for (const te of targets) { const u = loginOf(te); if (!u) continue
+        await updateDashboardUser({ userId: u.id, displayName: u.displayName, role: u.role, active: u.active, permissions: perms, classIds: u.classIds })
+      }
+      setUsers(null); setPermFor(''); flash(targets.length > 1 ? 'Saved for all teachers that have a login' : 'Permissions saved')
+    } catch (e: any) { flash(e.message || 'Could not save permissions') }
   }
   const infoFor = (te: typeof TEACHERS[number]) => {
     const cl = classes.filter(c => te.re.test(c.teacher || ''))
@@ -247,6 +261,22 @@ export default function TeacherCardsSection() {
               <div style={box}><div style={{ fontWeight: 700, marginBottom: 6 }}>His boys, fewest points first (to make sure nobody is missed)</div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(190px,1fr))', gap: 6 }}>{rows.map(r => <div key={r.id} style={{ display: 'flex', border: '1px solid #e2e8f0', borderRadius: 9, padding: '6px 8px', fontSize: 13 }}><span style={{ flex: 1 }}>{nm(r.id)}</span><b>{r.pts}</b></div>)}</div>
                 <div style={{ ...muted, marginTop: 6 }}>Points earned from all teachers in this period, counting only points added (not deductions).</div></div>
+            </div>
+          })()}
+          {tab === 'Permissions' && (() => {
+            if (!users) return <div style={muted}>Loading...</div>
+            const u = loginOf(t)
+            if (!u || !perms) return <div style={muted}>{t.label} has no login yet. Create one in the Login tab first, then set what he can do here.</div>
+            return <div style={{ ...box, maxWidth: 560 }}>
+              <div style={{ fontWeight: 700, marginBottom: 4 }}>What {t.label} can do</div>
+              {msg && <div style={{ ...muted, color: '#16794a', marginBottom: 6 }}>{msg}</div>}
+              <div style={{ ...muted, marginBottom: 8 }}>Role: {u.role}. "Edit" means can add and change, "Delete" also removes.</div>
+              {PERMISSION_SECTIONS.map(sec => <div key={sec.key} style={{ display: 'flex', alignItems: 'center', padding: '5px 0', borderBottom: '1px solid #f1f5f9' }}>
+                <span style={{ flex: 1, fontSize: 13 }}>{sec.label}</span>
+                <select value={perms[sec.key] || 'none'} onChange={e => setPerms({ ...perms, [sec.key]: e.target.value as any })} style={inp}>{PERMISSION_LEVELS.map(l => <option key={l} value={l}>{l === 'none' ? 'None' : l[0].toUpperCase() + l.slice(1)}</option>)}</select></div>)}
+              <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+                <button style={{ ...btn, background: '#2563eb', color: '#fff', borderColor: '#2563eb' }} onClick={() => savePerms([t])}>Save for {t.label}</button>
+                <button style={btn} onClick={() => { if (window.confirm('Give all four teachers this same set of permissions?')) savePerms(TEACHERS) }}>Apply this to all four teachers</button></div>
             </div>
           })()}
           {tab === 'Login' && (() => {
