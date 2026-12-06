@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabaseClient'
 import { loadClasses, type PersistedClass } from '../services/schoolStructureService'
 import { loadAdditionalClassMemberships, addStudentToClass, removeStudentFromClass } from '../services/classMembershipService'
+import { listDashboardUsers, createClassroomUser, type ManagedDashboardUser } from '../services/userManagementService'
+import { mergePermissionsForRole } from '../utils/permissions'
 import { loadClassBehaviors, saveClassBehavior, type ClassBehaviorOption } from '../services/classBehaviorOptionsService'
 
 const TEACHERS = [
@@ -29,6 +31,10 @@ export default function TeacherCardsSection() {
   const [picked, setPicked] = useState<Set<number>>(new Set())
   const [confirm, setConfirm] = useState<string[] | null>(null)
   const [q, setQ] = useState('')
+  const [users, setUsers] = useState<ManagedDashboardUser[] | null>(null)
+  const [uname, setUname] = useState('')
+  const [pw, setPw] = useState('')
+  const [shownPw, setShownPw] = useState('')
   const [events, setEvents] = useState<{ student_id: number; staff_name: string; points_delta: number; created_at: string }[] | null>(null)
   const [range, setRange] = useState<'day' | 'week' | 'month'>('day')
   const [behCls, setBehCls] = useState('')
@@ -111,6 +117,17 @@ export default function TeacherCardsSection() {
     supabase.from('points_events').select('student_id,staff_name,points_delta,created_at').gte('created_at', d.toISOString()).limit(20000).then(r => setEvents((r.data || []) as any))
   }, [tab, events])
   const rangeStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); if (range === 'week') d.setDate(d.getDate() - d.getDay()); if (range === 'month') d.setDate(1); return d.getTime() }
+  const loadUsers = () => listDashboardUsers().then(setUsers).catch(() => setUsers([]))
+  useEffect(() => { if (tab === 'Login' && !users) loadUsers() }, [tab, users])
+  const genPw = () => { const w = ['river', 'lamp', 'stone', 'maple', 'tiger', 'cloud', 'amber', 'piano']; setPw(w[Math.floor(Math.random() * 8)] + '-' + w[Math.floor(Math.random() * 8)] + '-' + (100 + Math.floor(Math.random() * 900))) }
+  const createLogin = async () => {
+    if (!/^[a-z0-9][a-z0-9_-]{2,39}$/.test(uname.trim().toLowerCase())) return flash('Username: 3 to 40 letters or numbers, no spaces')
+    if (pw.length < 8) return flash('Password needs at least 8 characters')
+    try {
+      await createClassroomUser({ displayName: t.label, username: uname.trim().toLowerCase(), password: pw, role: 'teacher', classIds: myClasses.map(c => c.id), permissions: mergePermissionsForRole('teacher', undefined as any) })
+      setShownPw(pw); setPw(''); setUsers(null); flash('Login created. Copy the password now, it will not be shown again.')
+    } catch (e: any) { flash(e.message || 'Could not create login') }
+  }
   const infoFor = (te: typeof TEACHERS[number]) => {
     const cl = classes.filter(c => te.re.test(c.teacher || ''))
     const ids = new Set(cl.flatMap(c => [...assign, ...extra].filter(r => r.class_id === c.id).map(r => r.student_id)))
@@ -228,7 +245,26 @@ export default function TeacherCardsSection() {
                 <div style={{ ...muted, marginTop: 6 }}>Points earned from all teachers in this period, counting only points added (not deductions).</div></div>
             </div>
           })()}
-          {tab === 'Login' && <div style={muted}>Username and password for {t.label} are coming in the next step. Existing logins keep working.</div>}
+          {tab === 'Login' && (() => {
+            if (!users) return <div style={muted}>Loading login info...</div>
+            const mineU = users.find(u => t.re.test(u.displayName || ''))
+            return <div style={{ ...box, maxWidth: 520 }}>
+              <div style={{ fontWeight: 700, marginBottom: 8 }}>Login for {t.label}</div>
+              {msg && <div style={{ ...muted, color: '#16794a', marginBottom: 8 }}>{msg}</div>}
+              {shownPw && <div style={{ ...box, background: '#fff8e1', marginBottom: 10 }}>Password (copy it now): <b>{shownPw}</b> <button style={btn} onClick={() => navigator.clipboard?.writeText(shownPw)}>Copy</button></div>}
+              {mineU ? <div>
+                <div style={{ fontSize: 13, marginBottom: 4 }}>Username: <b>{(mineU.email || '').replace(/^classroom-/, '').replace(/@.*$/, '')}</b></div>
+                <div style={{ fontSize: 13, marginBottom: 4 }}>Role: <b>{mineU.role}</b> - {mineU.active ? 'Active' : 'Inactive'}</div>
+                <div style={muted}>Last sign-in: {mineU.lastSignInAt ? new Date(mineU.lastSignInAt).toLocaleString() : 'Never'}</div>
+                <div style={{ ...muted, marginTop: 10 }}>Changing the password from this card is the next step.</div>
+              </div> : <div>
+                <div style={{ ...muted, marginBottom: 8 }}>No login yet. Pick a username (no email needed) and a password.</div>
+                <input value={uname} onChange={e => setUname(e.target.value)} placeholder="username" style={{ ...inp, width: '100%', marginBottom: 8 }} />
+                <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}><input value={pw} onChange={e => setPw(e.target.value)} placeholder="password (8+ characters)" style={{ ...inp, flex: 1 }} /><button style={btn} onClick={genPw}>Generate</button></div>
+                <button style={{ ...btn, background: '#2563eb', color: '#fff', borderColor: '#2563eb' }} onClick={createLogin}>Create login</button>
+              </div>}
+            </div>
+          })()}
         </div>
       </div>
     </div>
