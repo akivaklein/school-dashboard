@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabaseClient'
 import { loadClasses, type PersistedClass } from '../services/schoolStructureService'
 import { loadAdditionalClassMemberships, addStudentToClass, removeStudentFromClass } from '../services/classMembershipService'
-import { listDashboardUsers, createClassroomUser, type ManagedDashboardUser } from '../services/userManagementService'
+import { listDashboardUsers, createClassroomUser, setClassroomUserPassword, type ManagedDashboardUser } from '../services/userManagementService'
 import { mergePermissionsForRole } from '../utils/permissions'
 import { loadClassBehaviors, saveClassBehavior, type ClassBehaviorOption } from '../services/classBehaviorOptionsService'
 
@@ -120,6 +120,10 @@ export default function TeacherCardsSection() {
   const loadUsers = () => listDashboardUsers().then(setUsers).catch(() => setUsers([]))
   useEffect(() => { if (tab === 'Login' && !users) loadUsers() }, [tab, users])
   const genPw = () => { const w = ['river', 'lamp', 'stone', 'maple', 'tiger', 'cloud', 'amber', 'piano']; setPw(w[Math.floor(Math.random() * 8)] + '-' + w[Math.floor(Math.random() * 8)] + '-' + (100 + Math.floor(Math.random() * 900))) }
+  const resetPassword = async (userId: string) => {
+    if (pw.length < 8) return flash('Password needs at least 8 characters (or press Generate)')
+    try { await setClassroomUserPassword(userId, pw); setShownPw(pw); setPw(''); flash('Password changed. Copy it now, it will not be shown again.') } catch (e: any) { flash(e.message || 'Could not change password') }
+  }
   const createLogin = async () => {
     if (!/^[a-z0-9][a-z0-9_-]{2,39}$/.test(uname.trim().toLowerCase())) return flash('Username: 3 to 40 letters or numbers, no spaces')
     if (pw.length < 8) return flash('Password needs at least 8 characters')
@@ -256,7 +260,9 @@ export default function TeacherCardsSection() {
                 <div style={{ fontSize: 13, marginBottom: 4 }}>Username: <b>{(mineU.email || '').replace(/^classroom-/, '').replace(/@.*$/, '')}</b></div>
                 <div style={{ fontSize: 13, marginBottom: 4 }}>Role: <b>{mineU.role}</b> - {mineU.active ? 'Active' : 'Inactive'}</div>
                 <div style={muted}>Last sign-in: {mineU.lastSignInAt ? new Date(mineU.lastSignInAt).toLocaleString() : 'Never'}</div>
-                <div style={{ ...muted, marginTop: 10 }}>Changing the password from this card is the next step.</div>
+                <div style={{ marginTop: 12, fontWeight: 700, fontSize: 13 }}>Set a new password</div>
+                <div style={{ display: 'flex', gap: 8, margin: '6px 0' }}><input value={pw} onChange={e => setPw(e.target.value)} placeholder="new password (8+ characters)" style={{ ...inp, flex: 1 }} /><button style={btn} onClick={genPw}>Generate</button><button style={{ ...btn, background: '#2563eb', color: '#fff', borderColor: '#2563eb' }} onClick={() => resetPassword(mineU.id)}>Save password</button></div>
+                <div style={muted}>Shown once after saving. Stored scrambled, so nobody can read it back later.</div>
               </div> : <div>
                 <div style={{ ...muted, marginBottom: 8 }}>No login yet. Pick a username (no email needed) and a password.</div>
                 <input value={uname} onChange={e => setUname(e.target.value)} placeholder="username" style={{ ...inp, width: '100%', marginBottom: 8 }} />

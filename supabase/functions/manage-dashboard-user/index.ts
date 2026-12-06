@@ -297,6 +297,23 @@ Deno.serve(async request => {
       return jsonResponse({ id: userId, displayName, role, active, permissions })
     }
 
+    if (action === 'set-password') {
+      const userId = String(body.userId || '').trim()
+      const password = typeof body.password === 'string' ? body.password : ''
+      if (!userId) throw new Error('User is required.')
+      if (password.length < 8 || new TextEncoder().encode(password).length > 72) {
+        throw new Error('Password must be 8 to 72 characters.')
+      }
+      const { data: target, error: targetError } = await adminClient.auth.admin.getUserById(userId)
+      if (targetError || !target?.user) throw new Error('User not found.')
+      if (!/^classroom-.*@yeshiva-ketana\.local$/.test(String(target.user.email || ''))) {
+        throw new Error('Only username-based teacher accounts can be changed here.')
+      }
+      const { error: pwError } = await adminClient.auth.admin.updateUserById(userId, { password })
+      if (pwError) throw new Error(pwError.message || 'Unable to set password.')
+      return jsonResponse({ ok: true })
+    }
+
     throw new Error('Unsupported action.')
   } catch (error) {
     return jsonResponse({ error: error instanceof Error ? error.message : 'Unable to manage dashboard users.' }, 400)
