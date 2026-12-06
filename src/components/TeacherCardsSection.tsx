@@ -87,7 +87,6 @@ export default function TeacherCardsSection() {
     try { await saveClassBehavior(behCls, { label: b.label, points: b.points, sort_order: b.sort_order, enabled: false }, b, true); flash('Behavior removed'); refreshBehs() } catch (e: any) { flash(e.message || 'Could not remove') }
   }
 
-  if (loading) return <div style={{ padding: 16 }}>Loading teachers...</div>
   const subjectOf = (n: string) => /math/i.test(n) ? 'Math' : /read/i.test(n) ? 'Reading' : /gemara|mishna/i.test(n) ? 'Learning' : 'Other:' + n
   const extraClassOf = (sid: number, subj: string) => { const r = extra.find(e => e.student_id === sid && subjectOf(classes.find(c => c.id === e.class_id)?.name || '') === subj); return r ? classes.find(c => c.id === r.class_id) : undefined }
   const startPick = (c: PersistedClass) => { setPick(c.id); setConfirm(null); setQ(''); setPicked(new Set(extra.filter(e => e.class_id === c.id).map(e => e.student_id))) }
@@ -163,6 +162,7 @@ export default function TeacherCardsSection() {
     const ids = new Set(cl.flatMap(c => [...assign, ...extra].filter(r => r.class_id === c.id).map(r => r.student_id)))
     return { cl, boys: ids.size }
   }
+  if (loading) return <div style={{ padding: 16 }}>Loading teachers...</div>
   if (!one) return (
     <div style={{ padding: 12, maxWidth: 1000, margin: '0 auto' }}>
       <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 4 }}>Teacher Cards</div>
