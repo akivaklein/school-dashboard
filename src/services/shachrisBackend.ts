@@ -10,6 +10,7 @@ export type ShachrisBackend = Pick<typeof service,
 > & {
   undoShachrisArrival?: typeof service.undoShachrisArrival
   setShachrisTreatHold?: typeof service.setShachrisTreatHold
+  undoShachrisLeave?: typeof service.undoShachrisLeave
   endShachrisLiveSession?: typeof service.endShachrisLiveSession
   reopenShachrisLiveSession?: typeof service.reopenShachrisLiveSession
   loadShachrisWeeklyDecisions?: typeof service.loadShachrisWeeklyDecisions

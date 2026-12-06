@@ -260,7 +260,12 @@ export default function ShachrisWorkspace({ backend, liveOnly = false, students,
     const saved = await runAttendanceAction(() => setHold({ sessionId: session.id, studentId: record.student_id, revision: record.revision, withheld, reason, note, actorName }), withheld ? `${student.name}: no treat flagged.` : `${student.name}: flag cleared.`)
     return Boolean(saved)
   }
-  async function submitTreatFlag() {
+  async function undoLeave(student: Student, record: ShachrisRecord) {
+const undo = backend.undoShachrisLeave
+if (!session || !undo || liveActionsLocked || !today) return
+await runAttendanceAction(() => undo({ sessionId: session.id, studentId: record.student_id, revision: record.revision, actorName }), `${student.name}: departure undone. Back In Shul.`)
+}
+async function submitTreatFlag() {
     if (!flagging || flagging.sessionId !== session?.id) return
     if (flagReason === 'other' && !flagNote.trim()) return
     if (await setTreatHold(flagging.student, flagging.record, true, flagReason, flagNote)) setFlagging(null)
@@ -525,7 +530,7 @@ export default function ShachrisWorkspace({ backend, liveOnly = false, students,
             {late && <div className="sh-late-reason-row"><span>{record.late_reason === 'transportation' ? 'Transportation' : record.late_reason === 'excused' ? 'Excused' : record.late_reason === 'other' ? record.late_reason_note || 'Other' : 'No Reason'}</span><button className="sh-adjust" disabled={locked || !today} onClick={() => openLateReason(student, record)}><SlidersHorizontal size={13} /> Late reason</button></div>}
             {!record.arrival_at && record.presence !== 'left' && <label className="sh-nonattendance">Status<select aria-label={`${student.name}: Shul status`} value={record.presence === 'unmarked' ? 'unmarked' : record.absence_status || 'absent'} disabled={liveActionsLocked || !today || !session?.started_at} onChange={event => session && void runAttendanceAction(() => backend.setShachrisAbsence({ sessionId: session.id, studentId: record.student_id, status: event.target.value as NonNullable<ShachrisRecord['absence_status']> | 'unmarked', actorName, revision: record.revision }), 'Shul status saved.')}><option value="unmarked">Not Marked</option><option value="absent">Absent</option><option value="excused">Excused from Shul</option><option value="not_in_shul">Not in Shul</option></select></label>}
             </div>
-            {record.presence === 'left' && openLeave && <div className={`sh-current-leave ${openLeave.permission === 'without' ? 'without' : 'with'}`}><LogOut size={15} /><span>Left {formatTime(openLeave.leftAt)}</span><b>{openLeave.permission === 'with' ? 'With permission' : 'Without permission'}</b><strong className={totalOutClass}>{formatMinutes(minutesOut)} total out</strong></div>}
+            {record.presence === 'left' && openLeave && <div className={`sh-current-leave ${openLeave.permission === 'without' ? 'without' : 'with'}`}><LogOut size={15} /><span>Left {formatTime(openLeave.leftAt)}</span><b>{openLeave.permission === 'with' ? 'With permission' : 'Without permission'}</b><strong className={totalOutClass}>{formatMinutes(minutesOut)} total out</strong>{backend.undoShachrisLeave && <button type="button" className="sh-treat-clear" disabled={liveActionsLocked || !today} onClick={() => void undoLeave(student, record)}>Undo</button>}</div>}
             {record.presence === 'left' && !openLeave && <div className="sh-current-leave unknown"><LogOut size={15} /><span>Currently out</span><b>Departure time / permission not recorded</b><strong className={totalOutClass}>{formatMinutes(minutesOut)} total out</strong></div>}
             {record.last_return_at && <div className={`sh-return-row ${lastReturnedLeave?.permission === 'without' ? 'without' : lastReturnedLeave ? 'with' : ''}`}><RotateCcw size={14} /><span>Last returned</span><strong>{formatTime(record.last_return_at)}</strong><span className={totalOutClass}>Total out {formatMinutes(minutesOut)}</span></div>}
             <div className={`sh-requirement-result ${record.personally_cleared_at ? 'met' : readyForCheck ? 'ready' : 'pending'}`}>
@@ -545,7 +550,7 @@ export default function ShachrisWorkspace({ backend, liveOnly = false, students,
                     <button type="button" className="sh-treat-clear" disabled={liveActionsLocked || !today} onClick={() => void setTreatHold(student, record, false, null, '')}>Clear</button>
                   </>
                 ) : (
-                  <button type="button" className="sh-button sh-treat-button" disabled={liveActionsLocked || !today} onClick={() => openTreatFlag(student, record)}><Flag size={14} /> Flag: no treat</button>
+                  <button type="button" className="sh-button sh-treat-button" disabled={liveActionsLocked || !today} onClick={() => openTreatFlag(student, record)}><Flag size={14} /> Flag</button>
                 )}
               </div>
             )}

@@ -226,7 +226,7 @@ export const secureShachrisBackend: ShachrisBackend = {
   saveShachrisHistoricalDay, loadShachrisDayAudit,
   loadShachrisHistory,
   loadShachrisSettings, openShachrisSession, saveShachrisRecords, startShachrisSession,
-  bulkArriveAtShachrisStart, recordShachrisPresenceEvent, markShachrisMilestone, endShachrisLiveSession, undoShachrisArrival, setShachrisTreatHold,
+  bulkArriveAtShachrisStart, recordShachrisPresenceEvent, markShachrisMilestone, endShachrisLiveSession, undoShachrisArrival, setShachrisTreatHold, undoShachrisLeave,
   saveShachrisExpectation, loadShachrisProgression, loadShachrisStayHistory,
   saveShachrisStayRequirement, saveShachrisSettings,
   saveShachrisLateReason, setShachrisAbsence, confirmShachrisClearance,
@@ -241,4 +241,11 @@ export const secureShachrisBackend: ShachrisBackend = {
       canCorrectStart: ranks.indexOf(String(data?.attendance)) >= 3,
     }
   },
+}
+export async function undoShachrisLeave(input: { sessionId: string; studentId: number; revision: number; actorName: string }): Promise<ShachrisRecord> {
+  const { data, error } = await supabase.rpc('shachris_undo_leave', {
+    p_session_id: input.sessionId, p_student_id: input.studentId, p_revision: input.revision, p_actor_name: input.actorName,
+  })
+  if (error) throw error
+  return data as ShachrisRecord
 }
