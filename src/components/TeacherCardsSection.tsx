@@ -54,7 +54,7 @@ export default function TeacherCardsSection() {
   const totalBoys = new Set(myClasses.flatMap(c => [...assign, ...extra].filter(r => r.class_id === c.id).map(r => r.student_id))).size
 
   useEffect(() => { setBehCls(myClasses[0]?.id || '') }, [ti, classes])
-  const refreshBehs = async () => { if (behCls) setBehs(await loadClassBehaviors(behCls, false).catch(() => [])) else setBehs([]) }
+  const refreshBehs = async () => { if (behCls) setBehs(await loadClassBehaviors(behCls, false).catch(() => [])); else setBehs([]) }
   useEffect(() => { refreshBehs() }, [behCls])
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 2500) }
   const savePoints = async (b: ClassBehaviorOption, v: string) => {
