@@ -928,7 +928,7 @@ export default function TeachingMode({
                   }}
                   style={{ ...S.btn('ghost'), padding: '5px 10px', fontSize: 11 }}
                 >
-                  Select All In-School
+                  Select All In-School</button><button onClick={() => setConfirmedInClassIds([])} style={{ ...S.btn('ghost'), padding: '5px 10px', fontSize: 11 }}>Deselect All
                 </button>
               </div>
 
@@ -1828,7 +1828,7 @@ export default function TeachingMode({
                 cursor: 'pointer'
               }}
             >
-              ☑ Select All
+              ☑ Select All</button><button onClick={() => { setSelected(filtered.map(resolveCurrentStudent).filter(s => isStudentInClass(s) && (!restrictedPresence || getCurrentLocationStatus(s) === 'present')).map(s => s.id)); setShowTeachingActions(true) }} style={{ padding: '9px 12px', borderRadius: 10, border: '1px solid #d5dfeb', background: '#ffffff', color: '#44546a', fontSize: 11, fontWeight: 800, cursor: 'pointer' }}>Select In Class</button><button onClick={() => { setSelected([]); setActionStudentSearch(''); setShowTeachingActions(false) }} style={{ padding: '9px 12px', borderRadius: 10, border: '1px solid #d5dfeb', background: '#ffffff', color: '#44546a', fontSize: 11, fontWeight: 800, cursor: 'pointer' }}>Deselect All
             </button>
 
             <button
