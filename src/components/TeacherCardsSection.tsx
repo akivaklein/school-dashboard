@@ -68,6 +68,7 @@ export default function TeacherCardsSection() {
     const ok = divIds(classes.find(c => c.id === classId)?.division_key)
     return [...new Set([...assign, ...extra].filter(r => r.class_id === classId && ok.has(r.student_id)).map(r => r.student_id))]
   }
+  const classNamesOf = (sid: number) => [...new Set([...assign, ...extra].filter(r => r.student_id === sid).map(r => classes.find(c => c.id === r.class_id)?.name).filter(Boolean))].join('  ')
   const rosterOf = (classId: string) => { const ids = new Set(membersOf(classId)); return students.filter(s => ids.has(s.id)).map(nameOf).sort() }
   const totalBoys = new Set(myClasses.flatMap(c => membersOf(c.id))).size
 
@@ -221,7 +222,7 @@ export default function TeacherCardsSection() {
                     {students.filter(st => divIds(c.division_key).has(st.id) && nameOf(st).toLowerCase().includes(q.toLowerCase())).sort((x, y) => nameOf(x).localeCompare(nameOf(y))).map(st => { const cur = extraClassOf(st.id, subjectOf(c.name)); const here = cur?.id === c.id
                       return <label key={st.id} style={{ display: 'flex', gap: 8, alignItems: 'center', border: '1px solid #e2e8f0', borderRadius: 9, padding: '6px 8px', fontSize: 13 }}>
                         <input type="checkbox" checked={picked.has(st.id)} onChange={e => { const n = new Set(picked); e.target.checked ? n.add(st.id) : n.delete(st.id); setPicked(n) }} />
-                        <span style={{ flex: 1 }}>{nameOf(st)}</span><span style={muted}>{cur && !here ? (picked.has(st.id) ? 'moves from ' + cur.name : 'in ' + cur.name) : ''}</span></label> })}
+                        <span style={{ flex: 1 }}><div>{nameOf(st)}</div><div style={muted}>{classNamesOf(st.id) || 'no classes yet'}</div></span>{cur && !here && picked.has(st.id) ? <span style={{ ...muted, color: '#b45309', fontWeight: 700 }}>moves from {cur.name}</span> : null}</label> })}
                   </div>
                   <div style={{ display: 'flex', gap: 8, marginTop: 10 }}><button style={{ ...btn, background: '#2563eb', color: '#fff', borderColor: '#2563eb' }} onClick={savePick}>Save class list</button><button style={btn} onClick={() => { setPick(null); setConfirm(null) }}>Close</button></div>
                 </div>}
