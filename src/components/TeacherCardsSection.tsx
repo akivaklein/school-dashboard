@@ -24,6 +24,7 @@ export default function TeacherCardsSection() {
   const [loading, setLoading] = useState(true)
   const [ti, setTi] = useState(0)
   const [tab, setTab] = useState('Overview')
+  const [one, setOne] = useState(false)
   const [behCls, setBehCls] = useState('')
   const [behs, setBehs] = useState<ClassBehaviorOption[]>([])
   const [msg, setMsg] = useState('')
@@ -72,6 +73,28 @@ export default function TeacherCardsSection() {
   }
 
   if (loading) return <div style={{ padding: 16 }}>Loading teachers...</div>
+  const infoFor = (te: typeof TEACHERS[number]) => {
+    const cl = classes.filter(c => te.re.test(c.teacher || ''))
+    const ids = new Set(cl.flatMap(c => [...assign, ...extra].filter(r => r.class_id === c.id).map(r => r.student_id)))
+    return { cl, boys: ids.size }
+  }
+  if (!one) return (
+    <div style={{ padding: 12, maxWidth: 1000, margin: '0 auto' }}>
+      <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 4 }}>Teacher Cards</div>
+      <div style={{ ...muted, marginBottom: 12 }}>Click a card to open that teacher.</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(230px,1fr))', gap: 12 }}>
+        {TEACHERS.map((te, i) => { const inf = infoFor(te); return (
+          <div key={te.label} onClick={() => { setTi(i); setTab('Overview'); setOne(true) }} style={{ ...box, cursor: 'pointer' }}>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 10 }}>
+              <div style={{ width: 44, height: 44, borderRadius: '50%', background: '#e0e7ff', color: '#3730a3', display: 'grid', placeItems: 'center', fontWeight: 800 }}>{te.label.replace('Rabbi ', 'R').split(' ').map(x => x[0]).join('').slice(0, 2).toUpperCase()}</div>
+              <div><div style={{ fontWeight: 800, fontSize: 15 }}>{te.label}</div><span style={{ borderRadius: 999, padding: '2px 8px', fontSize: 11, fontWeight: 700, background: '#eef2ff', color: '#3730a3' }}>{te.shift}</span></div>
+            </div>
+            {inf.cl.length ? inf.cl.map(c => <div key={c.id} style={{ fontSize: 13, padding: '3px 0' }}>{c.name}</div>) : <div style={muted}>No classes yet</div>}
+            <div style={{ ...muted, marginTop: 8 }}>{inf.boys} boys</div>
+          </div>) })}
+      </div>
+    </div>
+  )
   const initials = t.label.replace('Rabbi ', 'R').split(' ').map(x => x[0]).join('').slice(0, 2).toUpperCase()
   return (
     <div style={{ padding: 12, maxWidth: 1000, margin: '0 auto' }}>
@@ -81,6 +104,7 @@ export default function TeacherCardsSection() {
           <div>
             <div style={{ fontWeight: 800, fontSize: 20 }}>{t.label}</div>
             <select value={ti} onChange={e => { setTi(+e.target.value); setTab('Overview') }} style={{ ...inp, marginTop: 6 }}>{TEACHERS.map((x, i) => <option key={x.label} value={i}>{x.label}</option>)}</select>
+            <button style={{ ...btn, marginLeft: 8 }} onClick={() => setOne(false)}>All teachers</button>
           </div>
           <span style={{ borderRadius: 999, padding: '3px 10px', fontSize: 12, fontWeight: 700, background: '#e8f6ee', color: '#16794a' }}>Active</span>
           <span style={{ borderRadius: 999, padding: '3px 10px', fontSize: 12, fontWeight: 700, background: '#eef2ff', color: '#3730a3' }}>{t.shift} teacher</span>
