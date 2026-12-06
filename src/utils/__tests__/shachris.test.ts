@@ -233,6 +233,15 @@ describe('Shachris transportation lateness', () => {
     expect(shachrisWeeklyEligibility(days, DEFAULT_SHACHRIS_WEEKLY_RULES).eligible).toBe(true)
   })
 
+  it('treats transportation as on time even when the excused flag was not set and arrival was after the cutoff', () => {
+    const session = { id: 'saved', session_date: '2020-01-05', config: INITIAL_SHACHRIS_CONFIG, started_at: '2020-01-05T07:00:00Z', milestone_times: { 'shemoneh-esrei': '2020-01-05T07:30:00Z' } }
+    const record = { student_id: 1, presence: 'present', arrival_at: '2020-01-05T07:50:00Z', late_excused: false, late_reason: 'transportation', note: 'Original note', stay_requirement: { requiredUntil: 'shemoneh-esrei' }, leave_intervals: [], requirement_result: 'met' } as unknown as ShachrisRecord
+    const days = [{ session, record }]
+    expect(shachrisDayResult(session, record)).toMatchObject({ onTime: false, entireStay: true })
+    expect(shachrisDayTone(session.session_date, session, record)).toBe('good')
+    expect(shachrisWeeklyEligibility(days, DEFAULT_SHACHRIS_WEEKLY_RULES).eligible).toBe(true)
+  })
+
   it('does not turn other excused lateness green', () => {
     const session = { id: 'saved', session_date: '2020-01-05', config: INITIAL_SHACHRIS_CONFIG, started_at: '2020-01-05T07:00:00Z', milestone_times: { 'shemoneh-esrei': '2020-01-05T07:30:00Z' } }
     const record = { student_id: 1, presence: 'present', arrival_at: '2020-01-05T07:05:00Z', late_excused: true, late_reason: 'other', note: 'Original note', stay_requirement: { requiredUntil: 'shemoneh-esrei' }, leave_intervals: [], requirement_result: 'met' } as unknown as ShachrisRecord
