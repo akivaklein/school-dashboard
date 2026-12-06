@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { supabase } from '../supabaseClient'
-import { listStoreItems, type StoreItem } from '../services/storeService'
+import { loadStoreBootstrap, type StoreItem } from '../services/storeService'
 
 type Sale = { id: number; at: Date; studentId: number | null; studentName: string; itemId: number | null; itemName: string; cost: number }
 type Props = { S: { card: React.CSSProperties; btn: (variant: string) => React.CSSProperties; [key: string]: unknown } }
@@ -14,32 +13,6 @@ const RANGES = [{ d: 7, l: 'Last 7 days' }, { d: 30, l: 'Last 30 days' }, { d: 9
 const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const hourLabel = (h: number) => (h === 0 ? '12a' : h < 12 ? `${h}a` : h === 12 ? '12p' : `${h - 12}p`)
 const fmt = (n: number) => n.toLocaleString()
-
-async function loadSales(days: number): Promise<Sale[]> {
-  const since = new Date(Date.now() - days * 86400000).toISOString()
-  const out: Sale[] = []
-  for (let from = 0; from < 20000; from += 1000) {
-    const { data, error } = await supabase
-      .from('store_redemptions')
-      .select('id, created_at, student_id, student_name, item_id, item_name, cost, reversed_at')
-      .gte('created_at', since)
-      .is('reversed_at', null)
-      .order('created_at', { ascending: false })
-      .range(from, from + 999)
-    if (error) throw error
-    const rows = (data || []) as Array<Record<string, unknown>>
-    for (const r of rows) {
-      out.push({
-        id: Number(r.id), at: new Date(String(r.created_at)),
-        studentId: r.student_id == null ? null : Number(r.student_id), studentName: String(r.student_name || ''),
-        itemId: r.item_id == null ? null : Number(r.item_id), itemName: String(r.item_name || 'Unknown item'),
-        cost: Number(r.cost) || 0,
-      })
-    }
-    if (rows.length < 1000) break
-  }
-  return out
-}
 
 function Bars({ data, unit }: { data: Array<{ label: string; value: number; tip: string }>; unit: string }) {
   const [hover, setHover] = useState<number | null>(null)
@@ -74,7 +47,7 @@ type Row = { key: string; name: string; sku: string; barcode: string; category: 
 
 export default function StoreSalesReport({ S }: Props) {
   const [days, setDays] = useState(30)
-  const [sales, setSales] = useState<Sale[]>([])
+  const [allSales, setAllSales] = useState<Sale[]>([])
   const [items, setItems] = useState<StoreItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -84,14 +57,20 @@ export default function StoreSalesReport({ S }: Props) {
 
   useEffect(() => {
     let alive = true
-    setLoading(true)
-    setError('')
-    Promise.all([loadSales(days), listStoreItems()])
-      .then(([s, i]) => { if (alive) { setSales(s); setItems(i) } })
+    loadStoreBootstrap()
+      .then(b => {
+        if (!alive) return
+        setItems(b.items)
+        setAllSales(b.redemptions.filter(r => !r.reversedAt).map(r => ({ id: r.id, at: new Date(r.createdAt), studentId: r.studentId, studentName: r.studentName || '', itemId: r.itemId, itemName: r.itemName || 'Unknown item', cost: Number(r.cost) || 0 })))
+      })
       .catch(e => { if (alive) setError(e instanceof Error ? e.message : 'Could not load sales') })
       .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
-  }, [days])
+  }, [])
+
+  const sales = useMemo(() => allSales.filter(s => s.at.getTime() >= Date.now() - days * 86400000), [allSales, days])
+  const oldest = allSales.length ? allSales[allSales.length - 1].at : null
+  const capped = allSales.length >= 500 && oldest !== null && oldest.getTime() > Date.now() - days * 86400000
 
   const rows = useMemo(() => {
     const map = new Map<string, Row>()
@@ -169,6 +148,7 @@ export default function StoreSalesReport({ S }: Props) {
           <button key={r.d} onClick={() => setDays(r.d)} style={{ ...S.btn(days === r.d ? 'primary' : 'ghost'), padding: '6px 12px', fontSize: 12 }}>{r.l}</button>
         ))}
       </div>
+      {capped && <div style={{ ...MUTED, marginBottom: 10 }}>Showing the most recent 500 sales (back to {oldest?.toLocaleDateString()}).</div>}
       {error && <div style={{ color: '#dc3c3d', marginBottom: 10 }}>Could not load sales: {error}</div>}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'flex-start', opacity: loading ? 0.6 : 1 }}>
         <div style={{ flex: '1 1 260px', maxWidth: 360, minWidth: 240 }}>
