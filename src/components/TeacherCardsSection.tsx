@@ -43,8 +43,10 @@ export default function TeacherCardsSection() {
   const [behCls, setBehCls] = useState('')
   const [behs, setBehs] = useState<ClassBehaviorOption[]>([])
   const [msg, setMsg] = useState('')
-  const [newName, setNewName] = useState('')
-  const [newPts, setNewPts] = useState('1')
+  const [posName, setPosName] = useState('')
+  const [posPts, setPosPts] = useState('1')
+  const [negName, setNegName] = useState('')
+  const [negPts, setNegPts] = useState('1')
 
   useEffect(() => {
     let alive = true
@@ -63,7 +65,7 @@ export default function TeacherCardsSection() {
   const t = TEACHERS[ti]
   const myClasses = useMemo(() => classes.filter(c => t.re.test(c.teacher || '')), [classes, t])
   const nameOf = (s: any) => s.name || [s.first_name, s.last_name].filter(Boolean).join(' ') || ('Student ' + s.id)
-  const divIds = (divKey?: string) => new Set(assign.filter(r => classes.find(c => c.id === r.class_id)?.division_key === divKey).map(r => r.student_id))
+  const divIds = (divKey?: string) => new Set(assign.filter(r => classes.find(c => c.id === r.class_id)?.division_key === divKey && students.some(x => x.id === r.student_id && !/^test\b/i.test(nameOf(x)))).map(r => r.student_id))
   const membersOf = (classId: string) => {
     const ok = divIds(classes.find(c => c.id === classId)?.division_key)
     return [...new Set([...assign, ...extra].filter(r => r.class_id === classId && ok.has(r.student_id)).map(r => r.student_id))]
@@ -81,28 +83,34 @@ export default function TeacherCardsSection() {
     if (isNaN(p) || p === 0) { flash('Points must be a number, not 0'); return refreshBehs() }
     try { await saveClassBehavior(behCls, { label: b.label, points: p, sort_order: b.sort_order, enabled: b.enabled }, b); flash('Points updated'); refreshBehs() } catch (e: any) { flash(e.message || 'Could not save') }
   }
-  const addBeh = async () => {
-    const p = parseInt(newPts, 10)
-    if (!behCls || !newName.trim() || isNaN(p) || p === 0) return flash('Enter a name and a non-zero point value')
-    try { await saveClassBehavior(behCls, { label: newName.trim(), points: p, sort_order: behs.length + 1, enabled: true }); setNewName(''); flash('Behavior added'); refreshBehs() } catch (e: any) { flash(e.message || 'Could not add') }
+  const addBeh = async (sign: 1 | -1) => {
+    const name = sign === 1 ? posName : negName
+    const p = Math.abs(parseInt(sign === 1 ? posPts : negPts, 10)) * sign
+    if (!behCls || !name.trim() || isNaN(p) || p === 0) return flash('Enter a name and a points number')
+    try { await saveClassBehavior(behCls, { label: name.trim(), points: p, sort_order: behs.length + 1, enabled: true }); sign === 1 ? setPosName('') : setNegName(''); flash('Behavior added'); refreshBehs() } catch (e: any) { flash(e.message || 'Could not add') }
   }
   const removeBeh = async (b: ClassBehaviorOption) => {
     try { await saveClassBehavior(behCls, { label: b.label, points: b.points, sort_order: b.sort_order, enabled: false }, b, true); flash('Behavior removed'); refreshBehs() } catch (e: any) { flash(e.message || 'Could not remove') }
   }
 
-  const subjectOf = (n: string) => /math/i.test(n) ? 'Math' : /read/i.test(n) ? 'Reading' : /gemara|mishna/i.test(n) ? 'Learning' : 'Other:' + n
-  const extraClassOf = (sid: number, subj: string) => { const r = extra.find(e => e.student_id === sid && subjectOf(classes.find(c => c.id === e.class_id)?.name || '') === subj); return r ? classes.find(c => c.id === r.class_id) : undefined }
-  const startPick = (c: PersistedClass) => { setPick(c.id); setConfirm(null); setQ(''); setPicked(new Set(extra.filter(e => e.class_id === c.id).map(e => e.student_id))) }
+  const subjectOf = (n: string) => /math/i.test(n) ? 'Math' : /read/i.test(n) ? 'Reading' : /gemara|mishna/i.test(n) ? 'Learning' : /grade/i.test(n) ? 'Homeroom' : 'Other:' + n
+  const extraClassOf = (sid: number, subj: string) => { const r = [...assign, ...extra].find(e => e.student_id === sid && subjectOf(classes.find(c => c.id === e.class_id)?.name || '') === subj); return r ? classes.find(c => c.id === r.class_id) : undefined }
+  const startPick = (c: PersistedClass) => { setPick(c.id); setConfirm(null); setQ(''); setPicked(new Set(membersOf(c.id))) }
   const planChanges = () => {
     const c = classes.find(x => x.id === pick); if (!c) return null
     const subj = subjectOf(c.name); const mv: [any, any][] = []; const ad: any[] = []; const rm: any[] = []
-    students.filter(st => divIds(c.division_key).has(st.id)).forEach(st => { const inHere = extra.some(e => e.student_id === st.id && e.class_id === c.id); const want = picked.has(st.id)
+    students.filter(st => divIds(c.division_key).has(st.id)).forEach(st => { const inHere = [...assign, ...extra].some(e => e.student_id === st.id && e.class_id === c.id); const want = picked.has(st.id)
       if (want && !inHere) { const cur = extraClassOf(st.id, subj); cur ? mv.push([st, cur]) : ad.push(st) } else if (!want && inHere) rm.push(st) })
     return { c, mv, ad, rm }
   }
   const applyPlan = async () => {
     const pl = planChanges(); if (!pl) return
     try {
+      if (subjectOf(pl.c.name) === 'Homeroom') {
+        for (const st of [...pl.mv.map(m => m[0]), ...pl.ad]) { const { error } = await supabase.from('student_class_assignments').upsert({ student_id: st.id, class_id: pl.c.id, division_key: pl.c.division_key, updated_by: 'Admin' }, { onConflict: 'student_id' }); if (error) throw error }
+        const { data: a2 } = await supabase.from('student_class_assignments').select('student_id,class_id'); setAssign((a2 || []) as any)
+        flash(pl.c.name + ': ' + (pl.ad.length + pl.mv.length) + ' updated'); setPick(null); setConfirm(null); return
+      }
       for (const [st, cur] of pl.mv) { await removeStudentFromClass(st.id, cur.id); await addStudentToClass(st.id, pl.c.id, pl.c.name, 'Admin') }
       for (const st of pl.ad) await addStudentToClass(st.id, pl.c.id, pl.c.name, 'Admin')
       for (const st of pl.rm) await removeStudentFromClass(st.id, pl.c.id)
@@ -222,7 +230,7 @@ export default function TeacherCardsSection() {
                     {students.filter(st => divIds(c.division_key).has(st.id) && nameOf(st).toLowerCase().includes(q.toLowerCase())).sort((x, y) => nameOf(x).localeCompare(nameOf(y))).map(st => { const cur = extraClassOf(st.id, subjectOf(c.name)); const here = cur?.id === c.id
                       return <label key={st.id} style={{ display: 'flex', gap: 8, alignItems: 'center', border: '1px solid #e2e8f0', borderRadius: 9, padding: '6px 8px', fontSize: 13 }}>
                         <input type="checkbox" checked={picked.has(st.id)} onChange={e => { const n = new Set(picked); e.target.checked ? n.add(st.id) : n.delete(st.id); setPicked(n) }} />
-                        <span style={{ flex: 1 }}><div>{nameOf(st)}</div><div style={muted}>{classNamesOf(st.id) || 'no classes yet'}</div></span>{cur && !here && picked.has(st.id) ? <span style={{ ...muted, color: '#b45309', fontWeight: 700 }}>moves from {cur.name}</span> : null}</label> })}
+                        <span style={{ flex: 1 }}><div>{nameOf(st)}</div><div style={muted}>{cur ? (here ? 'in this class' : 'in ' + cur.name) : 'no ' + subjectOf(c.name).replace('Other:', '') + ' class'}</div></span>{cur && !here && picked.has(st.id) ? <span style={{ ...muted, color: '#b45309', fontWeight: 700 }}>moves from {cur.name}</span> : null}</label> })}
                   </div>
                   <div style={{ display: 'flex', gap: 8, marginTop: 10 }}><button style={{ ...btn, background: '#2563eb', color: '#fff', borderColor: '#2563eb' }} onClick={savePick}>Save class list</button><button style={btn} onClick={() => { setPick(null); setConfirm(null) }}>Close</button></div>
                 </div>}
@@ -239,20 +247,25 @@ export default function TeacherCardsSection() {
                 <select value={behCls} onChange={e => setBehCls(e.target.value)} style={inp}>{myClasses.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
                 <span style={{ flex: 1 }} /><select value={copyFrom} onChange={e => setCopyFrom(e.target.value)} style={inp}><option value="">Copy from...</option>{classes.filter(c => c.id !== behCls).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select><button style={btn} onClick={copyBehaviors}>Copy behaviors</button>
                 {msg && <span style={{ ...muted, color: '#16794a' }}>{msg}</span>}</div>
-              <div style={box}>
-                {behs.length === 0 ? <div style={muted}>No behaviors for this class yet.</div> : behs.map(b => (
-                  <div key={b.id + ':' + b.version} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '5px 0', borderBottom: '1px solid #f1f5f9' }}>
-                    <span style={{ flex: 1, fontSize: 13 }}>{b.label}</span>
-                    <input defaultValue={b.points} onBlur={e => e.target.value !== String(b.points) && savePoints(b, e.target.value)} style={{ ...inp, width: 70 }} />
-                    <button style={{ ...btn, color: '#b42318' }} onClick={() => removeBeh(b)}>Remove</button>
-                  </div>))}
-                <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-                  <input value={newName} onChange={e => setNewName(e.target.value)} placeholder="New behavior" style={{ ...inp, width: 240 }} />
-                  <input value={newPts} onChange={e => setNewPts(e.target.value)} style={{ ...inp, width: 70 }} />
-                  <button style={{ ...btn, background: '#2563eb', color: '#fff', borderColor: '#2563eb' }} onClick={addBeh}>Add behavior</button>
-                </div>
-                <div style={{ ...muted, marginTop: 6 }}>Change a points number and click away to save it (minus sign for a deduction).</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(300px,1fr))', gap: 14 }}>
+                {([1, -1] as const).map(sign => { const list = behs.filter(b => (sign === 1 ? b.points > 0 : b.points < 0)); return (
+                  <div key={sign} style={{ ...box, borderTop: '4px solid ' + (sign === 1 ? '#16794a' : '#b45309') }}>
+                    <div style={{ fontWeight: 800, marginBottom: 2, color: sign === 1 ? '#16794a' : '#b45309' }}>{sign === 1 ? 'Positive' : 'Needs work'}</div>
+                    <div style={{ ...muted, marginBottom: 8 }}>{sign === 1 ? 'Earns points' : 'Takes points away'}</div>
+                    {list.length === 0 ? <div style={muted}>None yet.</div> : list.map(b => (
+                      <div key={b.id + ':' + b.version} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 0', borderBottom: '1px solid #f1f5f9' }}>
+                        <span style={{ flex: 1, fontSize: 13 }}>{b.label}</span>
+                        <input defaultValue={b.points} onBlur={e => e.target.value !== String(b.points) && savePoints(b, e.target.value)} style={{ ...inp, width: 56, textAlign: 'center', fontWeight: 700, color: sign === 1 ? '#16794a' : '#b45309' }} />
+                        <button style={{ ...btn, color: '#b42318' }} onClick={() => removeBeh(b)}>Remove</button>
+                      </div>))}
+                    <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
+                      <input value={sign === 1 ? posName : negName} onChange={e => sign === 1 ? setPosName(e.target.value) : setNegName(e.target.value)} placeholder={sign === 1 ? 'New positive behavior' : 'New behavior to correct'} style={{ ...inp, flex: 1 }} />
+                      <input value={sign === 1 ? posPts : negPts} onChange={e => sign === 1 ? setPosPts(e.target.value) : setNegPts(e.target.value)} style={{ ...inp, width: 50, textAlign: 'center' }} />
+                      <button style={{ ...btn, background: '#2563eb', color: '#fff', borderColor: '#2563eb' }} onClick={() => addBeh(sign)}>Add</button>
+                    </div>
+                  </div>) })}
               </div>
+              <div style={{ ...muted, marginTop: 8 }}>Change a points number and click away to save it. Positive behaviors add points, "needs work" ones take points away.</div>
             </div>
           )}
           {tab === 'Points & Averages' && (() => {
