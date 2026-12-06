@@ -331,7 +331,7 @@ export function shachrisWeeklyEligibility(days: Array<{ session?: ShachrisHistor
     if (!result.required || result.excusedAbsence && rules.ignoreExcusedAbsence) continue
     requiredDays++
     if (!record || !record.historical_result && record.presence === 'unmarked') { unresolved = true; continue }
-    const onTime = result.onTime === true || result.onTime === false && (record.historical_result?.lateExcused ?? record.late_excused) && rules.excusedLateCountsOnTime
+    const onTime = result.onTime === true || result.onTime === false && (record.historical_result?.lateExcused ?? record.late_excused) && (rules.excusedLateCountsOnTime || (record.historical_result?.lateReason ?? record.late_reason) === 'transportation')
     if (rules.requireOnTime && result.onTime === null && !result.absence || rules.requireEntireStay && result.entireStay === null && !result.absence) unresolved = true
     if (rules.requireOnTime && !onTime || rules.requireEntireStay && result.entireStay === false) exceptions++
   }
@@ -346,6 +346,7 @@ export type ShachrisWeeklyDecision = {
 export function shachrisDayTone(date: string, session?: ShachrisHistorySession, record?: ShachrisRecord) {
   const result = shachrisDayResult(session, record)
   const lateExcused = record?.historical_result?.lateExcused ?? record?.late_excused
+  const transportLate = (record?.historical_result?.lateReason ?? record?.late_reason) === 'transportation'
   return date > localDateKey() ? 'upcoming'
     : !session || !record || !result.required ? 'incomplete'
     : result.excusedAbsence ? 'excused'
@@ -353,7 +354,7 @@ export function shachrisDayTone(date: string, session?: ShachrisHistorySession, 
     : !record.historical_result && record.leave_intervals.some(interval => interval.permission === 'with') ? 'mixed'
     : result.entireStay === false ? 'failed'
     : result.onTime === null || result.entireStay === null ? 'incomplete'
-    : result.onTime === false && lateExcused ? 'excused'
+    : result.onTime === false && lateExcused ? (transportLate ? 'good' : 'excused')
     : 'good'
 }
 
