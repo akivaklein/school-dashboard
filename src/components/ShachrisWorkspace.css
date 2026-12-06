@@ -269,3 +269,9 @@ button.sh-week-day:hover, button.sh-week-day:focus-visible { border-color: #8197
 .sh-treat-groups h3 { margin: 14px 0 6px; font-size: 14px; }
 .sh-treat-groups ul { margin: 0; padding-left: 18px; }
 .sh-treat-groups li { margin: 3px 0; }
+
+.sh-treat-hide { display: flex; gap: 8px; align-items: center; font-size: 13px; margin: 4px 0 10px; cursor: pointer; }
+.sh-treat-groups li.sh-treat-item { list-style: none; margin-left: -18px; }
+.sh-treat-item label { display: flex; gap: 10px; align-items: center; cursor: pointer; padding: 4px 0; }
+.sh-treat-item input { width: 20px; height: 20px; }
+.sh-treat-item.given label { text-decoration: line-through; color: #64748b; }

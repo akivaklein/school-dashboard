@@ -78,6 +78,21 @@ export default function ShachrisWorkspace({ backend, liveOnly = false, students,
   const [flagging, setFlagging] = useState<{ student: Student; record: ShachrisRecord; sessionId: string } | null>(null)
   const [flagReason, setFlagReason] = useState<'talking' | 'not_davening' | 'other'>('talking')
   const [flagNote, setFlagNote] = useState('')
+const treatGivenKey = `shachris-treat-given-${date}`
+const [treatGiven, setTreatGiven] = useState<number[]>([])
+const [hideTreatReasons, setHideTreatReasons] = useState<boolean>(() => { try { return localStorage.getItem('shachris-treat-hide-reasons') === '1' } catch { return false } })
+useEffect(() => { try { setTreatGiven(JSON.parse(localStorage.getItem(treatGivenKey) || '[]')) } catch { setTreatGiven([]) } }, [treatGivenKey])
+function toggleTreatGiven(studentId: number) {
+setTreatGiven(current => {
+const next = current.includes(studentId) ? current.filter(id => id !== studentId) : [...current, studentId]
+try { localStorage.setItem(treatGivenKey, JSON.stringify(next)) } catch { /* storage unavailable */ }
+return next
+})
+}
+function changeHideTreatReasons(hide: boolean) {
+setHideTreatReasons(hide)
+try { localStorage.setItem('shachris-treat-hide-reasons', hide ? '1' : '0') } catch { /* storage unavailable */ }
+}
   const [showTreatList, setShowTreatList] = useState(false)
   const [arrivalCorrectionConfirmed, setArrivalCorrectionConfirmed] = useState(false)
   const canCorrectStart = canEdit
@@ -288,7 +303,7 @@ async function submitTreatFlag() {
     const section = (title: string, list: ShachrisRecord[], withReason: boolean) => `<h3>${esc(title)} (${list.length})</h3><ul>${list.map(record => `<li>${esc(String(groups.nameById.get(record.student_id)))}${withReason ? ` - ${esc(treatReasonText(record))}` : ''}</li>`).join('')}</ul>`
     const w = window.open('', '_blank')
     if (!w) return
-    w.document.write(`<html><head><title>Treat list</title><style>body{font-family:system-ui,sans-serif;padding:24px}li{margin:4px 0}</style></head><body><h2>Treat list - ${esc(date)}</h2>${section('Held back - no treat', groups.held, true)}${section('Earned the treat', groups.earned, false)}${section('Not confirmed yet', groups.pending, false)}</body></html>`)
+    w.document.write(`<html><head><title>Treat list</title><style>body{font-family:system-ui,sans-serif;padding:24px}li{margin:4px 0}</style></head><body><h2>Treat list - ${esc(date)}</h2>${section('Held back - no treat', groups.held, !hideTreatReasons)}${section('Earned the treat', groups.earned, false)}${section('Not confirmed yet', groups.pending, false)}</body></html>`)
     w.document.close()
     w.print()
   }
@@ -622,10 +637,11 @@ async function submitTreatFlag() {
                 <button type="button" className="sh-icon" aria-label="Close treat list" onClick={() => setShowTreatList(false)}><X size={20} /></button>
               </header>
               <div className="sh-drawer-content sh-treat-groups">
-                <h3>Held back - no treat ({groups.held.length})</h3>
-                {groups.held.length === 0 ? <p className="sh-muted">Nobody flagged.</p> : <ul>{groups.held.map(record => <li key={record.student_id}><strong>{nameOf(record)}</strong> - {treatReasonText(record)}</li>)}</ul>}
-                <h3>Earned the treat ({groups.earned.length})</h3>
-                {groups.earned.length === 0 ? <p className="sh-muted">Nobody confirmed yet.</p> : <ul>{groups.earned.map(record => <li key={record.student_id}>{nameOf(record)}</li>)}</ul>}
+                <label className="sh-treat-hide"><input type="checkbox" checked={hideTreatReasons} onChange={event => changeHideTreatReasons(event.target.checked)} /> Hide reasons (for whoever hands out treats)</label>
+<h3>Held back - no treat ({groups.held.length})</h3>
+                {groups.held.length === 0 ? <p className="sh-muted">Nobody flagged.</p> : <ul>{groups.held.map(record => <li key={record.student_id}><strong>{nameOf(record)}</strong>{hideTreatReasons ? null : <> - {treatReasonText(record)}</>}</li>)}</ul>}
+                <h3>Earned the treat ({groups.earned.filter(record => treatGiven.includes(record.student_id)).length} of {groups.earned.length} given)</h3>
+                {groups.earned.length === 0 ? <p className="sh-muted">Nobody confirmed yet.</p> : <ul>{groups.earned.map(record => <li key={record.student_id} className={`sh-treat-item${treatGiven.includes(record.student_id) ? ' given' : ''}`}><label><input type="checkbox" checked={treatGiven.includes(record.student_id)} onChange={() => toggleTreatGiven(record.student_id)} /> {nameOf(record)}</label></li>)}</ul>}
                 <h3>Not confirmed yet ({groups.pending.length})</h3>
                 {groups.pending.length === 0 ? <p className="sh-muted">Everyone present is confirmed.</p> : <ul>{groups.pending.map(record => <li key={record.student_id}>{nameOf(record)}</li>)}</ul>}
                 <button type="button" className="sh-button" onClick={printTreatList}>Print</button>
