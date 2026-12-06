@@ -274,6 +274,13 @@ export default function TokenStorePage({
   onReverseStoreRedemption,
 }: Props) {
   const [reportRange, setReportRange] = useState<'today' | 'week'>('today')
+  const [showAllSales, setShowAllSales] = useState(false)
+  const canUndoSales = Boolean(userAccess.canManageStore || userAccess.canReturnPurchases)
+  const lastUndoableSale = purchaseLog.find(log => log.pointsEventId && !log.reversedAt)
+  const requestUndoSale = (log: StorePurchaseLog) => {
+    if (!onReverseStoreRedemption) return
+    if (window.confirm(`Undo this sale?${String.fromCharCode(10)}${log.itemName} for ${log.studentName} (${log.cost} pts). The points will be refunded.`)) void onReverseStoreRedemption(log)
+  }
   const [studentSearch, setStudentSearch] = useState('')
   // Re-render of the (potentially large) student roster trails a frame behind typing so the input never blocks.
   const deferredStudentSearch = useDeferredValue(studentSearch)
@@ -1014,12 +1021,15 @@ export default function TokenStorePage({
                           <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>Most recent persisted redemptions.</div>
                         </div>
                         <span style={S.badge('#475569', '#f1f5f9')}>{purchaseLog.length} purchases</span>
+                      {canUndoSales && lastUndoableSale && (
+                        <button onClick={() => requestUndoSale(lastUndoableSale)} title="Undo the most recent sale and refund the points" style={{ ...S.btn('danger'), padding: '4px 9px', fontSize: 11, whiteSpace: 'nowrap' }}>Undo last sale</button>
+                      )}
                       </div>
                       {purchaseLog.length === 0 ? (
                         <div style={{ color: '#94a3b8', fontSize: 12, padding: '6px 0' }}>No purchases yet today.</div>
                       ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                          {purchaseLog.slice(0, 4).map(log => (
+                          {purchaseLog.slice(0, showAllSales ? purchaseLog.length : 6).map(log => (
                             <div key={log.id} style={{ display: 'grid', gridTemplateColumns: activityGridTemplate, gap: 8, alignItems: 'center', padding: '7px 8px', textAlign: 'left', border: '1px solid #e7edf3', borderRadius: 9, background: '#fbfdff', fontSize: 11.5 }}>
                               <span style={{ color: '#64748b' }}>{log.time}</span>
                               <span style={{ fontWeight: 600, color: '#1f2937' }}>{log.studentName}</span>
@@ -1028,15 +1038,18 @@ export default function TokenStorePage({
                               <span style={{ fontWeight: 700, color: '#7a633a', textAlign: 'right' }}>{log.cost} pts</span>
                               {(userAccess.canManageStore || userAccess.canReturnPurchases) && log.pointsEventId && !log.reversedAt ? (
                                 <button
-                                  onClick={() => onReverseStoreRedemption?.(log)}
-                                  title="Reverse this redemption (return/exchange)"
+                                  onClick={() => requestUndoSale(log)}
+                                  title="Undo this sale and refund the points"
                                   style={{ ...S.btn('danger'), padding: '4px 7px', fontSize: 10, whiteSpace: 'nowrap' }}
-                                >Return</button>
+                                >Undo</button>
                               ) : log.reversedAt ? (
                                 <span style={{ color: '#64748b', fontSize: 10 }}>Reversed</span>
                               ) : null}
                             </div>
                           ))}
+                      {purchaseLog.length > 6 && (
+                        <button onClick={() => setShowAllSales(value => !value)} style={{ ...S.btn('ghost'), padding: '4px 9px', fontSize: 11, alignSelf: 'flex-start' }}>{showAllSales ? 'Show fewer' : `Show all ${purchaseLog.length} sales`}</button>
+                      )}
                         </div>
                       )}
                     </div>
