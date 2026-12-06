@@ -260,7 +260,9 @@ button.sh-week-day:hover, button.sh-week-day:focus-visible { border-color: #8197
 @media(max-width:400px){.sh-student-row{grid-template-columns:1fr}.sh-student,.sh-presence,.sh-sections,.sh-rating{grid-column:auto;grid-row:auto}.sh-section-checks{grid-template-columns:1fr 1fr}.sh-filters label{min-width:100%}.sh-bulk .sh-button,.sh-bulk select{width:100%}.sh-progression-buttons .sh-button{flex:1}}
 @media(max-width:400px){.sh-finish-davening{margin-left:0;width:100%;justify-content:center}}
 .sh-treat-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-.sh-treat-button { font-size: 12px; padding: 4px 10px; opacity: 0.85; }
+.sh-treat-row:not(.withheld) { justify-content: flex-end; margin-top: 4px; }
+.sh-treat-button { border: none !important; background: transparent !important; box-shadow: none !important; color: #64748b; font-size: 11px; padding: 2px 4px; min-height: 0; gap: 4px; }
+.sh-treat-button:hover:not(:disabled) { color: #8a2a22; text-decoration: underline; }
 .sh-treat-row.withheld { background: #fff1f0; border: 1px solid #f3b7b1; color: #8a2a22; border-radius: 10px; padding: 6px 10px; }
 .sh-treat-flag { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 12px; flex: 1; }
 .sh-treat-clear { border: none; background: transparent; color: inherit; text-decoration: underline; cursor: pointer; font-size: 12px; }
