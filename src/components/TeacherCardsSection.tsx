@@ -10,7 +10,7 @@ const TEACHERS = [
   { label: 'Rabbi Klein', shift: 'Afternoon', re: /rabbi\s+.*klein/i },
   { label: 'Rabbi Markowitz', shift: 'Afternoon', re: /rabbi\s+.*(markow|markov)/i },
 ]
-const TABS = ['Overview', 'Classes & Students', 'Behaviors', 'Login']
+const TABS = ['Overview', 'Classes & Students', 'Behaviors', 'Points & Averages', 'Login']
 const box: React.CSSProperties = { border: '1px solid #e2e8f0', borderRadius: 12, padding: 12, background: '#fff' }
 const muted: React.CSSProperties = { color: '#64748b', fontSize: 12 }
 const inp: React.CSSProperties = { padding: '6px 9px', border: '1px solid #e2e8f0', borderRadius: 8, fontSize: 13 }
@@ -29,6 +29,8 @@ export default function TeacherCardsSection() {
   const [picked, setPicked] = useState<Set<number>>(new Set())
   const [confirm, setConfirm] = useState<string[] | null>(null)
   const [q, setQ] = useState('')
+  const [events, setEvents] = useState<{ student_id: number; staff_name: string; points_delta: number; created_at: string }[] | null>(null)
+  const [range, setRange] = useState<'day' | 'week' | 'month'>('day')
   const [behCls, setBehCls] = useState('')
   const [behs, setBehs] = useState<ClassBehaviorOption[]>([])
   const [msg, setMsg] = useState('')
@@ -103,6 +105,12 @@ export default function TeacherCardsSection() {
     if (!pl.mv.length && !pl.rm.length) return applyPlan()
     setConfirm([...pl.mv.map(([st, cur]) => 'Switch ' + nameOf(st) + ' from ' + cur.name + ' to ' + pl.c.name + '? He will be taken off ' + cur.name + '.'), ...pl.rm.map(st => 'Take ' + nameOf(st) + ' off ' + pl.c.name + '?')])
   }
+  useEffect(() => {
+    if (tab !== 'Points & Averages' || events) return
+    const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0)
+    supabase.from('points_events').select('student_id,staff_name,points_delta,created_at').gte('created_at', d.toISOString()).limit(20000).then(r => setEvents((r.data || []) as any))
+  }, [tab, events])
+  const rangeStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); if (range === 'week') d.setDate(d.getDate() - d.getDay()); if (range === 'month') d.setDate(1); return d.getTime() }
   const infoFor = (te: typeof TEACHERS[number]) => {
     const cl = classes.filter(c => te.re.test(c.teacher || ''))
     const ids = new Set(cl.flatMap(c => [...assign, ...extra].filter(r => r.class_id === c.id).map(r => r.student_id)))
@@ -196,6 +204,30 @@ export default function TeacherCardsSection() {
               </div>
             </div>
           )}
+          {tab === 'Points & Averages' && (() => {
+            if (!events) return <div style={muted}>Loading points...</div>
+            const from = rangeStart()
+            const inRange = events.filter(e => new Date(e.created_at).getTime() >= from && e.points_delta > 0)
+            const myIds = new Set(myClasses.flatMap(c => [...assign, ...extra].filter(r => r.class_id === c.id).map(r => r.student_id)))
+            const mine = inRange.filter(e => t.re.test(e.staff_name || ''))
+            const given = mine.reduce((a, e) => a + e.points_delta, 0)
+            const gotPts = new Set(mine.map(e => e.student_id)).size
+            const allTotal = inRange.reduce((a, e) => a + e.points_delta, 0)
+            const perBoy = new Map<number, number>(); inRange.forEach(e => { if (myIds.has(e.student_id)) perBoy.set(e.student_id, (perBoy.get(e.student_id) || 0) + e.points_delta) })
+            const rows = [...myIds].map(id => ({ id, pts: perBoy.get(id) || 0 })).sort((x, y) => x.pts - y.pts)
+            const nm = (id: number) => nameOf(students.find(x => x.id === id) || { id })
+            const kpi = (v: string | number, l: string) => <div style={{ ...box, flex: 1, minWidth: 120 }}><b style={{ fontSize: 20 }}>{v}</b><div style={muted}>{l}</div></div>
+            return <div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12 }}><b>Points</b><span style={{ flex: 1 }} />
+                {(['day', 'week', 'month'] as const).map(r => <span key={r} onClick={() => setRange(r)} style={{ cursor: 'pointer', borderRadius: 999, padding: '3px 10px', fontSize: 12, fontWeight: 700, border: '1px solid #e2e8f0', background: range === r ? '#e8f6ee' : '#fff', color: range === r ? '#16794a' : '#1f2937' }}>{r === 'day' ? 'Today' : r === 'week' ? 'This week' : 'This month'}</span>)}</div>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+                {kpi(given, 'Points given by ' + t.label)}{kpi(gotPts, 'Boys who got points from him')}
+                {kpi(myIds.size ? (given / myIds.size).toFixed(1) : '0', 'Average per boy (his boys)')}{kpi(students.length ? (allTotal / students.length).toFixed(1) : '0', 'Average per boy, all teachers')}</div>
+              <div style={box}><div style={{ fontWeight: 700, marginBottom: 6 }}>His boys, fewest points first (to make sure nobody is missed)</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(190px,1fr))', gap: 6 }}>{rows.map(r => <div key={r.id} style={{ display: 'flex', border: '1px solid #e2e8f0', borderRadius: 9, padding: '6px 8px', fontSize: 13 }}><span style={{ flex: 1 }}>{nm(r.id)}</span><b>{r.pts}</b></div>)}</div>
+                <div style={{ ...muted, marginTop: 6 }}>Points earned from all teachers in this period, counting only points added (not deductions).</div></div>
+            </div>
+          })()}
           {tab === 'Login' && <div style={muted}>Username and password for {t.label} are coming in the next step. Existing logins keep working.</div>}
         </div>
       </div>
