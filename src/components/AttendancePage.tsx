@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { isInActiveClass } from '../utils/attendancePresence'
 import PrintClassList from './PrintClassList'
 import SecureDaveningTool from './SecureDaveningTool'
 import ShachrisWorkspace from './ShachrisWorkspace'
@@ -1114,7 +1115,7 @@ export default function AttendancePage({
         <div style={{ ...S.card, marginBottom: 16 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 8, marginBottom: 16 }}>
             {[
-              ['In Class', filteredStudents.filter(s => isInClassroom(s)).length, '#56765f'],
+              ['In Class', filteredStudents.filter(s => isInActiveClass(s)).length, '#56765f'],
               ['Out of School', filteredStudents.filter(s => isOutOfSchool(s)).length, '#9f1239'],
               ['Late Today', filteredStudents.filter(s => getDailyAttendanceStatus(s) === 'late').length, '#9a6a2a'],
               ['Therapy', filteredStudents.filter(s => getCurrentLocationStatus(s) === 'therapy').length, '#6d28d9'],

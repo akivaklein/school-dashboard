@@ -1,4 +1,5 @@
 import { isPracticeStudent } from '../utils/practiceStudents'
+import { isInActiveClass } from '../utils/attendancePresence'
 import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense, type CSSProperties } from 'react'
 import { supabase } from '../supabaseClient'
 import playSound from '../utils/playSound'
@@ -4185,7 +4186,7 @@ export default function Dashboard({ teacherUser, onTeacherSessionLogout }: Dashb
                         <div style={S.avatar(i, 28)}>{initials(s.name)}</div>
                         <div>
                           <div style={{ fontWeight: 600, fontSize: 13 }}>{s.name}</div>
-                          <div style={{ fontSize: 11, color: '#536579' }}>Daily: {getDailyAttendanceStatus(s)} · Location: {getCurrentLocationStatus(s) === 'not-confirmed' ? 'Not confirmed' : getCurrentLocationStatus(s) === 'present' ? 'In Class' : statusLabel[getCurrentLocationStatus(s)] || getCurrentLocationStatus(s)}</div>
+                          <div style={{ fontSize: 11, color: '#536579' }}>Daily: {getDailyAttendanceStatus(s)} · Location: {getCurrentLocationStatus(s) === 'not-confirmed' ? 'Not confirmed' : getCurrentLocationStatus(s) === 'present' ? (isInActiveClass(s) ? 'In Class' : 'In Building') : statusLabel[getCurrentLocationStatus(s)] || getCurrentLocationStatus(s)}</div>
                         </div>
                       </div>
                     ))}
