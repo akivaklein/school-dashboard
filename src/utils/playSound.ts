@@ -23,9 +23,16 @@ export default function playSound(type: 'positive' | 'negative' | 'redmark' | 's
     const o = ctx.createOscillator(); const g = ctx.createGain()
     o.connect(g); g.connect(ctx.destination)
     if (type === 'positive') {
-      o.frequency.setValueAtTime(520, ctx.currentTime); o.frequency.setValueAtTime(800, ctx.currentTime + 0.2)
-      g.gain.setValueAtTime(0.3, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4)
-      o.start(); o.stop(ctx.currentTime + 0.4)
+      // Coin-collect sound (strong, ~0.45) so good marks are as noticeable as red ones
+      const t0 = ctx.currentTime
+      o.type = 'square'
+      o.frequency.setValueAtTime(988, t0); o.frequency.setValueAtTime(1319, t0 + 0.09)
+      g.gain.setValueAtTime(0.45, t0); g.gain.setValueAtTime(0.45, t0 + 0.09); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.6)
+      o.start(); o.stop(t0 + 0.65)
+      const o2 = ctx.createOscillator(); const g2 = ctx.createGain()
+      o2.type = 'triangle'; o2.frequency.value = 1976; o2.connect(g2); g2.connect(ctx.destination)
+      g2.gain.setValueAtTime(0.0001, t0); g2.gain.setValueAtTime(0.27, t0 + 0.09); g2.gain.exponentialRampToValueAtTime(0.001, t0 + 0.6)
+      o2.start(t0 + 0.09); o2.stop(t0 + 0.65)
     } else if (type === 'redmark') {
       o.frequency.setValueAtTime(200, ctx.currentTime); o.frequency.setValueAtTime(150, ctx.currentTime + 0.2)
       g.gain.setValueAtTime(0.4, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5)
