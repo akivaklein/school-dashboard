@@ -1,3 +1,4 @@
+import '../utils/supportStaff'
 import { isPracticeStudent } from '../utils/practiceStudents'
 import { isInActiveClass } from '../utils/attendancePresence'
 import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense, type CSSProperties } from 'react'
