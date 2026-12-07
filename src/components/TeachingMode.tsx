@@ -371,6 +371,7 @@ export default function TeachingMode({
   const [intervalSeconds, setIntervalSeconds] = useState(0)
   const INTERVAL_DURATION = 20 * 60 // 20 minutes
   const [intervalHistory, setIntervalHistory] = useState([])
+  const [classPoints, setClassPoints] = useState<Record<string, number>>({}) // points earned in this class only; resets when a new class starts
   const [intervalReminders, setIntervalReminders] = useState({}) // {studentId: reminders this interval}
   const [showSummary, setShowSummary] = useState(false)
   const [showStartSessionConfirm, setShowStartSessionConfirm] = useState(false)
@@ -401,6 +402,7 @@ export default function TeachingMode({
     setIntervalNum(1)
     setIntervalSeconds(0)
     setIntervalReminders({})
+    setClassPoints({})
     setIntervalHistory([])
     setShowStartSessionConfirm(false)
   }
@@ -685,7 +687,9 @@ export default function TeachingMode({
             },
             ...(options.classroomPointOption ? { classroomPointOption: options.classroomPointOption } : {}),
           })
-          return didTeachingModeWriteSucceed(result)
+          const ok = didTeachingModeWriteSucceed(result)
+          if (ok) setClassPoints(prev => ({ ...prev, [String(studentId)]: (prev[String(studentId)] || 0) + (Number(amount) || 0) }))
+          return ok
         } catch (error) {
           console.error('Failed to save teaching-mode bulk action:', error)
           return false
@@ -721,6 +725,7 @@ export default function TeachingMode({
         return
       }
       setQuickActionStudent(null)
+      setClassPoints(prev => ({ ...prev, [String(payload.studentId)]: (prev[String(payload.studentId)] || 0) + (Number(payload.pointsDelta) || 0) }))
     } catch (error) {
       console.error('Failed to save teaching-mode quick action:', error)
       setSaveErrorMessage('Unable to save this classroom action to Supabase. Please try again.')
@@ -2320,7 +2325,7 @@ export default function TeachingMode({
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <span style={S.badge('#92400e', '#fef3c7')}>{s.points} pts</span>
+                  <span style={S.badge('#92400e', '#fef3c7')}>{(classPoints[String(s.id)] || 0) > 0 ? '+' : ''}{classPoints[String(s.id)] || 0} pts this class</span>
                   {restrictedIntervalCounts && <span style={S.badge(thisIntervalReminders >= 6 ? '#9f1239' : '#334155', '#f1f5f9')}>
                     {thisIntervalReminders} / 6 interval deductions
                   </span>}
