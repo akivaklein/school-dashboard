@@ -603,9 +603,29 @@ export default function TeachingMode({
     setStartingSession(true)
 
     const selectedSet = new Set(confirmedInClassIds.map(id => Number(id)))
+    const arrivalIso = new Date().toISOString()
+    const arrivalTime = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+    const arrivalFieldsById: Record<number, Record<string, any>> = {}
+    for (const student of filtered) {
+      if (!selectedSet.has(Number(student.id)) || isInSchool(student)) continue
+      arrivalFieldsById[Number(student.id)] = {
+        dailyStatus: 'present',
+        status: 'present',
+        classLog: [...(student.classLog || []), {
+          time: arrivalTime,
+          type: 'attendance-update',
+          note: `Attendance marked present by ${actingStaffName} (class start)`,
+          staffId: null,
+          staffName: actingStaffName,
+          recordedAt: arrivalIso,
+          attendanceStatus: 'present',
+        }],
+      }
+    }
     const success = await saveClassroomAttendance(
       filtered,
-      student => isInSchool(student) && selectedSet.has(Number(student.id)) ? 'present' : 'unmarked',
+      student => selectedSet.has(Number(student.id)) ? 'present' : 'unmarked',
+      arrivalFieldsById,
     )
     if (!success) {
       setStartingSession(false)
@@ -2198,7 +2218,7 @@ export default function TeachingMode({
             const isSelected = selected.includes(s.id)
             const vip = isVIP(s)
             const inClass = isStudentInClass(s) && (!restrictedPresence || getCurrentLocationStatus(s) === 'present')
-            const canMarkInClass = Boolean(restrictedPresence) || isInSchool(s)
+            const canMarkInClass = true
             const attendanceStatus = getDailyAttendanceStatus(s)
             const isAbsent = isOutOfSchool(s)
             const isPulledOut =
