@@ -205,6 +205,7 @@ export default function DashboardPageRoutes({
       {page === 'dashboard' && effectiveRole !== 'register' && effectiveRole !== 'teacher' && effectiveRole !== 'rebbe' && effectiveRole !== 'support_staff' && (
         <Suspense fallback={<PageLoadingFallback />}>
           <AdminMainDashboard
+            additionalClassIdsByStudent={additionalClassIdsByStudent}
             S={S}
             getGreeting={getGreeting}
             userName={effectiveUserName}
