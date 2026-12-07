@@ -2223,7 +2223,7 @@ export default function TeachingMode({
             const isSelected = selected.includes(s.id)
             const vip = isVIP(s)
             const inClass = isStudentInClass(s) && (!restrictedPresence || getCurrentLocationStatus(s) === 'present')
-            const canMarkInClass = true
+            const canMarkInClass = isInSchool(s)
             const attendanceStatus = getDailyAttendanceStatus(s)
             const isAbsent = isOutOfSchool(s)
             const isPulledOut =
