@@ -6,6 +6,7 @@ import {
 } from '../utils/attendancePresence'
 import { formatUnknownDuration } from '../utils/unknownLocationTimer'
 import { resolveStudentClassId, studentBelongsToClass, CLASS_ID_BY_GRADE } from './dashboardData'
+import { isPracticeStudent } from '../utils/practiceStudents'
 import { getInstructionalGroupStudentIds, useCurrentInstructionalPeriod } from '../utils/instructionalGroupUtils'
 import { useEffect, useState } from 'react'
 import { StudentTasksDashboard } from './StudentTasksTab'
@@ -32,7 +33,7 @@ export default function AdminMainDashboard({
   lateStudents,
   inTherapy,
   withBT,
-  students,
+  students: allStudentsProp,
   leftEarlyStudents,
   absentTodayStudents,
   setDrillDown,
@@ -60,6 +61,7 @@ export default function AdminMainDashboard({
   instructionalGroupMemberships = [],
 additionalClassIdsByStudent = {},
 }) {
+  const students = (allStudentsProp || []).filter((s: any) => !isPracticeStudent(s))
   const [showTasks, setShowTasks] = useState(false)
   const matchesTodo = (candidate, target) => (
     candidate === target || (
