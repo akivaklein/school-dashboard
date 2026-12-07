@@ -5,9 +5,9 @@ import {
   isInSchool,
 } from '../utils/attendancePresence'
 import { formatUnknownDuration } from '../utils/unknownLocationTimer'
-import { resolveStudentClassId } from './dashboardData'
+import { resolveStudentClassId, studentBelongsToClass, CLASS_ID_BY_GRADE } from './dashboardData'
 import { getInstructionalGroupStudentIds, useCurrentInstructionalPeriod } from '../utils/instructionalGroupUtils'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { StudentTasksDashboard } from './StudentTasksTab'
 
 export default function AdminMainDashboard({
@@ -58,6 +58,7 @@ export default function AdminMainDashboard({
   physicalRooms = [],
   instructionalGroups = [],
   instructionalGroupMemberships = [],
+additionalClassIdsByStudent = {},
 }) {
   const [showTasks, setShowTasks] = useState(false)
   const matchesTodo = (candidate, target) => (
@@ -82,7 +83,17 @@ export default function AdminMainDashboard({
     ? instructionalGroups.filter(group => group.status !== 'archived' && group.period_id === currentInstructionalPeriod.id)
     : []
 
-  const classLabelById = Object.fromEntries((CLASSES || []).map(cls => [cls.id, cls.name]))
+  const [clockHour, setClockHour] = useState(() => new Date().getHours())
+useEffect(() => {
+const timer = setInterval(() => setClockHour(new Date().getHours()), 60000)
+return () => clearInterval(timer)
+}, [])
+const homeroomClassIds = new Set(Object.values(CLASS_ID_BY_GRADE))
+const classTeacherPattern = clockHour < 12 ? /schul|schult|shimbor|schimbor/i : /klein|markow/i
+const nowClasses = (CLASSES || []).filter(c => !homeroomClassIds.has(c.id) && !/test/i.test(String(c.name || '')) && classTeacherPattern.test(String(c.teacher || '')))
+const classCards = nowClasses.length > 0 ? nowClasses : (CLASSES || [])
+
+const classLabelById = Object.fromEntries((CLASSES || []).map(cls => [cls.id, cls.name]))
 
   const unknownLocationRows = unknownStudents.map(student => ({
     student,
@@ -358,17 +369,17 @@ export default function AdminMainDashboard({
         <div style={{ ...S.card, borderRadius: 16, padding: 24, boxShadow: '0 10px 28px rgba(15,23,42,0.045)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 18 }}>
             <div>
-              <div style={{ fontSize: 15, color: '#263241', fontWeight: 700 }}>Classes</div>
-              <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>Large class cards with quick status counts</div>
+              <div style={{ fontSize: 15, color: '#263241', fontWeight: 700 }}>Classes Right Now</div>
+              <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>Morning classes before noon, afternoon classes after</div>
             </div>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 16 }}>
-            {CLASSES.map(cls => {
-              const clsStudents = students.filter(s => s?.is_active !== false && resolveStudentClassId(s) === cls.id)
+            {classCards.map(cls => {
+              const clsStudents = students.filter(s => s?.is_active !== false && studentBelongsToClass(s, cls.id, additionalClassIdsByStudent))
               const clsPresent = clsStudents.filter(s => isInClassroom(s)).length
               const clsAbsent = clsStudents.filter(s => getDailyAttendanceStatus(s) === 'absent').length
               const clsOut = clsStudents.filter(s => !isInClassroom(s) && isInSchool(s)).length
-              const clsPct = Math.round(clsPresent / clsStudents.length * 100)
+              const clsPct = clsStudents.length ? Math.round(clsPresent / clsStudents.length * 100) : 0
               return (
                 <div key={cls.id} onClick={() => setDrillDown({ title: `${cls.name} — All Students`, students: clsStudents })} style={{ background: '#f8fafc', border: '1px solid #eef0f7', borderRadius: 14, padding: 20, cursor: 'pointer' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
