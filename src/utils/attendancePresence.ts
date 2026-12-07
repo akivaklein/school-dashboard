@@ -3,7 +3,7 @@ type StudentAttendanceLike = {
   status?: string | null
   lateDetails?: { timeArrived?: string; markedAt?: string } | null
   departureDetails?: { timeDeparted?: string; markedAt?: string } | null
-  classLog?: Array<{ type?: unknown; time?: unknown; recordedAt?: unknown; attendanceStatus?: unknown; arrivalTime?: unknown; departureTime?: unknown; note?: unknown }> | null
+  classLog?: Array<{ type?: unknown; time?: unknown; recordedAt?: unknown; attendanceStatus?: unknown; classroomStatus?: unknown; arrivalTime?: unknown; departureTime?: unknown; note?: unknown }> | null
 }
 
 export type AttendanceHistoryRecord = {
@@ -91,7 +91,11 @@ export function hasDailyAttendanceRecordForDate(student: StudentAttendanceLike, 
     const recordedDate = new Date(recordedAt)
     if (Number.isNaN(recordedDate.getTime())) return false
 
-    return getAttendanceDateKey(recordedDate) === targetDate && DAILY_ATTENDANCE_LOG_TYPES.has(String(entry?.type || ''))
+    if (getAttendanceDateKey(recordedDate) !== targetDate) return false
+    const entryType = String(entry?.type || '')
+    if (DAILY_ATTENDANCE_LOG_TYPES.has(entryType)) return true
+    // A teacher marking the boy present in class today also proves he arrived today.
+    return entryType === 'classroom-attendance' && String(entry?.classroomStatus || '') === 'present'
   })
 }
 
