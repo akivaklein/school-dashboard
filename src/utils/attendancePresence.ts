@@ -151,6 +151,18 @@ export function cameToSchoolToday(student: StudentAttendanceLike): boolean {
   return hasConfirmedArrival(student)
 }
 
+// A boy is "in class" only while his latest classroom mark today is present.
+// Once the class ends (or he is unticked) he is simply in the building.
+export function isInActiveClass(student: StudentAttendanceLike): boolean {
+  if (!isInClassroom(student)) return false
+  const today = new Date().toLocaleDateString('en-CA')
+  const marks = (Array.isArray(student.classLog) ? student.classLog : [])
+    .filter((e: any) => String(e?.type || '') === 'classroom-attendance' && e?.recordedAt && new Date(e.recordedAt).toLocaleDateString('en-CA') === today)
+    .sort((x: any, y: any) => String(x.recordedAt).localeCompare(String(y.recordedAt)))
+  if (marks.length === 0) return false
+  return String((marks[marks.length - 1] as any).classroomStatus || '') === 'present'
+}
+
 export function isInClassroom(student: StudentAttendanceLike): boolean {
   return getCurrentLocationStatus(student) === 'present' && isInSchool(student)
 }

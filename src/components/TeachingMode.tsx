@@ -419,6 +419,8 @@ export default function TeachingMode({
   }
 
   function endSession() {
+    const stillInClass = (classStudents || []).filter(isStudentInClass)
+    if (stillInClass.length > 0) void saveClassroomAttendance(stillInClass, () => 'unmarked')
     // Save last interval
     setIntervalHistory(prev => [...prev, {
       interval: intervalNum,

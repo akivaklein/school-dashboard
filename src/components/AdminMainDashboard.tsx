@@ -4,6 +4,7 @@ import {
   isInClassroom,
   isInSchool,
 } from '../utils/attendancePresence'
+import { isInActiveClass } from '../utils/attendancePresence'
 import { formatUnknownDuration } from '../utils/unknownLocationTimer'
 import { resolveStudentClassId, studentBelongsToClass, CLASS_ID_BY_GRADE } from './dashboardData'
 import { isPracticeStudent } from '../utils/practiceStudents'
@@ -151,7 +152,7 @@ const classLabelById = Object.fromEntries((CLASSES || []).map(cls => [cls.id, cl
               const memberIds = new Set(getInstructionalGroupStudentIds(group.id, instructionalGroupMemberships))
               const groupStudents = students.filter(student => memberIds.has(Number(student.id)))
               const inSchoolCount = groupStudents.filter(student => isInSchool(student)).length
-              const inClassCount = groupStudents.filter(student => isInClassroom(student)).length
+              const inClassCount = groupStudents.filter(student => isInActiveClass(student)).length
               return (
                 <button key={group.id} onClick={() => setDrillDown({ title: `${group.name} · ${currentInstructionalPeriod.name}`, students: groupStudents })} style={{ textAlign: 'left', border: '1px solid #d7e1ec', borderRadius: 8, background: '#fff', padding: 14, cursor: 'pointer', color: '#102a43' }}>
                   <div style={{ fontSize: 14, fontWeight: 800 }}>{group.name}</div>
@@ -384,9 +385,9 @@ const classLabelById = Object.fromEntries((CLASSES || []).map(cls => [cls.id, cl
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 16 }}>
             {classCards.map(cls => {
               const clsStudents = students.filter(s => s?.is_active !== false && studentBelongsToClass(s, cls.id, additionalClassIdsByStudent))
-              const clsPresent = clsStudents.filter(s => isInClassroom(s)).length
+              const clsPresent = clsStudents.filter(s => isInActiveClass(s)).length
               const clsAbsent = clsStudents.filter(s => getDailyAttendanceStatus(s) === 'absent').length
-              const clsOut = clsStudents.filter(s => !isInClassroom(s) && isInSchool(s)).length
+              const clsOut = clsStudents.filter(s => !isInActiveClass(s) && isInSchool(s)).length
               const clsPct = clsStudents.length ? Math.round(clsPresent / clsStudents.length * 100) : 0
               return (
                 <div key={cls.id} onClick={() => setDrillDown({ title: `${cls.name} — All Students`, students: clsStudents })} style={{ background: '#f8fafc', border: '1px solid #eef0f7', borderRadius: 14, padding: 20, cursor: 'pointer' }}>
@@ -405,7 +406,7 @@ const classLabelById = Object.fromEntries((CLASSES || []).map(cls => [cls.id, cl
                     <div style={{ width: `${clsPct}%`, height: '100%', background: '#1e293b', borderRadius: 99 }} />
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginTop: 18 }}>
-                    <div onClick={e => { e.stopPropagation(); setDrillDown({ title: `${cls.name} — Present`, students: clsStudents.filter(s => isInClassroom(s)) }) }}>
+                    <div onClick={e => { e.stopPropagation(); setDrillDown({ title: `${cls.name} — Present`, students: clsStudents.filter(s => isInActiveClass(s)) }) }}>
                       <div style={{ fontSize: 18, color: '#263241', fontWeight: 700 }}>{clsPresent}</div>
                       <div style={{ fontSize: 10, color: '#64748b' }}>Present</div>
                     </div>
@@ -413,7 +414,7 @@ const classLabelById = Object.fromEntries((CLASSES || []).map(cls => [cls.id, cl
                       <div style={{ fontSize: 18, color: '#9f1239', fontWeight: 700 }}>{clsAbsent}</div>
                       <div style={{ fontSize: 10, color: '#64748b' }}>Absent</div>
                     </div>
-                    <div onClick={e => { e.stopPropagation(); setDrillDown({ title: `${cls.name} — Out`, students: clsStudents.filter(s => !isInClassroom(s) && isInSchool(s)) }) }}>
+                    <div onClick={e => { e.stopPropagation(); setDrillDown({ title: `${cls.name} — Out`, students: clsStudents.filter(s => !isInActiveClass(s) && isInSchool(s)) }) }}>
                       <div style={{ fontSize: 18, color: '#9a6a2a', fontWeight: 700 }}>{clsOut}</div>
                       <div style={{ fontSize: 10, color: '#64748b' }}>Out</div>
                     </div>

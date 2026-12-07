@@ -12,6 +12,7 @@ type DrillDownProps = {
   statusLabel: Record<string, string>
 }
 
+import { isInActiveClass } from '../../utils/attendancePresence'
 import { getCurrentLocationStatus, getDailyAttendanceStatus } from '../../utils/attendancePresence'
 
 export default function DrillDown({
@@ -50,7 +51,7 @@ export default function DrillDown({
                   </div>
                   <div style={{ display: 'flex', gap: 6, marginTop: 3, flexWrap: 'wrap' }}>
                     <span style={styles.tag('#536579', '#eef2f6')}>Daily: {getDailyAttendanceStatus(student)}</span>
-                    <span style={styles.tag('#536579', '#f4f6f8')}>Location: {getCurrentLocationStatus(student) === 'not-confirmed' ? 'Not confirmed' : getCurrentLocationStatus(student) === 'present' ? 'In Class' : statusLabel[getCurrentLocationStatus(student)] || getCurrentLocationStatus(student)}</span>
+                    <span style={styles.tag('#536579', '#f4f6f8')}>Location: {getCurrentLocationStatus(student) === 'not-confirmed' ? 'Not confirmed' : getCurrentLocationStatus(student) === 'present' ? (isInActiveClass(student) ? 'In Class' : 'In Building') : statusLabel[getCurrentLocationStatus(student)] || getCurrentLocationStatus(student)}</span>
                     {withStaffObj && <span style={{ fontSize: 11, color: '#3f6b76', fontWeight: 600 }}>👤 {withStaffObj.name}</span>}
                   </div>
                 </div>
