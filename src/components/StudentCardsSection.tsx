@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabaseClient'
 import { loadClasses, type PersistedClass } from '../services/schoolStructureService'
 import { loadAdditionalClassMemberships } from '../services/classMembershipService'
+import { createStudentRecord } from '../services/studentsAdminService'
 import { listRegisterAccounts, createRegisterAccount, resetRegisterPin, type RegisterAccountSummary } from '../services/registerAccountsService'
 
 const TABS = ['Overview', 'Points', 'Purchases', 'Canteen', 'Classes']
@@ -18,6 +19,32 @@ export default function StudentCardsSection() {
   const [assign, setAssign] = useState<{ student_id: number; class_id: string }[]>([])
   const [extra, setExtra] = useState<{ student_id: number; class_id: string }[]>([])
   const [sid, setSid] = useState<number | null>(null)
+  const [addOpen, setAddOpen] = useState(false)
+  const [addName, setAddName] = useState('')
+  const [addClassId, setAddClassId] = useState('')
+  const [addBusy, setAddBusy] = useState(false)
+  const [addMsg, setAddMsg] = useState('')
+  const closeAdd = () => { setAddOpen(false); setAddName(''); setAddClassId(''); setAddMsg('') }
+  const saveNewStudent = async () => {
+    const name = addName.trim().replace(/\s+/g, ' ')
+    const cls = classes.find(c => c.id === addClassId)
+    if (name.length < 3) return setAddMsg('Enter the full name')
+    if (!cls) return setAddMsg('Pick his class')
+    if (students.some(s => nameOf(s).toLowerCase() === name.toLowerCase())) return setAddMsg('A student with that name already exists')
+    setAddBusy(true); setAddMsg('')
+    try {
+      const { data: u } = await supabase.auth.getUser()
+      const label = cls.grade || cls.name
+      await createStudentRecord({ name, className: label, grade: cls.grade || label, status: 'not-arrived' }, u?.user?.email || 'admin')
+      const { data: row, error: e1 } = await supabase.from('students').select('*').eq('name', name).order('id', { ascending: false }).limit(1)
+      if (e1 || !row || !row[0]) throw new Error(e1?.message || 'Student was saved but could not be loaded. Reload the page.')
+      const { error: e2 } = await supabase.from('student_class_assignments').insert({ student_id: row[0].id, class_id: cls.id })
+      if (e2) throw new Error(e2.message)
+      setStudents(p => [...p, row[0]].sort((a, b) => nameOf(a).localeCompare(nameOf(b))))
+      setAssign(p => [...p, { student_id: row[0].id, class_id: cls.id }])
+      closeAdd()
+    } catch (e: any) { setAddMsg(e.message || 'Could not add student') } finally { setAddBusy(false) }
+  }
   const [tab, setTab] = useState('Overview')
   const [range, setRange] = useState<'day' | 'week' | 'month'>('week')
   const [events, setEvents] = useState<any[]>([])
@@ -86,7 +113,27 @@ export default function StudentCardsSection() {
           <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search a student..." style={{ ...inp, marginLeft: 'auto', width: 240 }} />
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(210px,1fr))', gap: 12 }}>
-          {shown.map(x => {
+          <div onClick={() => setAddOpen(true)} style={{ ...box, cursor: 'pointer', border: '2px dashed #94a3b8', background: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 120, fontWeight: 800, color: '#244e7a' }}>+ Add Student</div>
+            {addOpen && (
+              <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+                <div style={{ ...box, width: '100%', maxWidth: 440, display: 'grid', gap: 8 }}>
+                  <div style={{ fontWeight: 800, fontSize: 18 }}>Add Student</div>
+                  <input style={inp} placeholder="Full name" value={addName} onChange={e => setAddName(e.target.value)} />
+                  <select style={inp} value={addClassId} onChange={e => setAddClassId(e.target.value)}>
+                    <option value="">Pick his class</option>
+                    {[...classes].sort((a, b) => a.name.localeCompare(b.name)).map(c => <option key={c.id} value={c.id}>{c.name}{c.teacher ? ' (' + c.teacher + ')' : ''}</option>)}
+                  </select>
+                  <div style={muted}>He starts as Not Arrived. Pick his main (homeroom) class; his other classes follow the same group.</div>
+                  {addMsg && <div role="alert" style={{ color: '#b91c1c', fontSize: 13 }}>{addMsg}</div>}
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button style={{ ...primary, flex: 1 }} disabled={addBusy} onClick={() => void saveNewStudent()}>{addBusy ? 'Saving...' : 'Save Student'}</button>
+                    <button style={btn} onClick={closeAdd}>Cancel</button>
+                  </div>
+                </div>
+              </div>
+            )}
+            
+            {shown.map(x => {
             const a = assign.find(r => r.student_id === x.id)
             const cls = classes.find(c => c.id === a?.class_id)
             const ini = nameOf(x).split(' ').filter(Boolean).slice(0, 2).map((w: string) => w[0]?.toUpperCase()).join('')
