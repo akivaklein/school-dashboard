@@ -113,3 +113,11 @@ export async function createClassroomUser(input: {
   if (error) await throwFunctionError(error, 'Unable to create classroom account.')
   if (data?.error) throw new Error(String(data.error))
 }
+
+export async function setClassroomUserPassword(userId: string, password: string): Promise<void> {
+  const { data, error } = await supabase.functions.invoke('manage-dashboard-user', {
+    body: { action: 'set-password', userId, password },
+  })
+  if (error) await throwFunctionError(error, 'Unable to set password.')
+  if (data?.error) throw new Error(String(data.error))
+}

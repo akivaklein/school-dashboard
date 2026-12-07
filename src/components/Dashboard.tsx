@@ -3835,6 +3835,8 @@ export default function Dashboard({ teacherUser, onTeacherSessionLogout }: Dashb
   const isSetupCenterPage = page === 'setup' && effectiveRole !== 'register'
   const showGlobalTopControls = effectiveRole !== 'register' && !showStaffPanel
   const setupNavItems = [
+    { id: 'teacher-cards', label: 'Teacher Cards', icon: '', group: 'People & Staff' },
+    { id: 'student-cards', label: 'Student Cards', icon: '', group: 'People & Staff' },
     { id: 'staff-directory', label: 'Staff Directory', icon: '👥', group: 'People & Staff' },
     { id: 'assignments', label: 'Staff Assignments', icon: '🧑‍🏫', group: 'People & Staff' },
     { id: 'therapy-schedule', label: 'Therapist / BT Assignments', icon: '🩺', group: 'People & Staff' },
