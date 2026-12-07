@@ -2062,6 +2062,11 @@ export default function TeachingMode({
                 </div>
               </div>
 
+          <div style={{ display: 'flex', gap: 6, margin: '6px 0' }}>
+            <button type="button" onClick={() => setSelected(classStudents.map(resolveCurrentStudent).filter(s => isStudentInClass(s) && (!restrictedPresence || getCurrentLocationStatus(s) === 'present')).map(s => s.id))} style={{ border: '1px solid #d5dfeb', background: '#fff', borderRadius: 8, padding: '4px 10px', fontSize: 11, fontWeight: 800, cursor: 'pointer' }}>Select In Class</button>
+            <button type="button" onClick={() => setSelected([])} style={{ border: '1px solid #d5dfeb', background: '#fff', borderRadius: 8, padding: '4px 10px', fontSize: 11, fontWeight: 800, cursor: 'pointer' }}>Deselect All</button>
+          </div>
+
               <div style={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))',
