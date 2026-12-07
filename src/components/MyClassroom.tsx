@@ -58,7 +58,6 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
   const [students, setStudents] = useState<Student[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [report, setReport] = useState<any>(null)
   const [pointError, setPointError] = useState('')
   const [pointChips, setPointChips] = useState<Array<{ event_id: number; student_id: number; points_delta: number; reason: string }>>([])
   const [chipsVersion, setChipsVersion] = useState(0)
@@ -308,6 +307,7 @@ export default function MyClassroom({ onLogout, teacherName = "" }: { onLogout: 
   const [startCooldown, setStartCooldown] = useState(false)
   const selectedClass = classes?.find(item => item.class_id === classId)
   const [error, setError] = useState('')
+  const [report, setReport] = useState<any>(null)
 
   useEffect(() => {
     let current = true
