@@ -1,3 +1,4 @@
+import { loadSupportStaffIntoStaff } from '../utils/supportStaff'
 import type { ClassroomPointOption } from '../services/classBehaviorOptionsService'
 import TeachingPointActions from './TeachingPointActions'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -85,6 +86,8 @@ export default function TeachingMode({
   const [leaveReason, setLeaveReason] = useState('therapy')
   const [leaveStaffSearch, setLeaveStaffSearch] = useState('')
   const [leaveStaffId, setLeaveStaffId] = useState('')
+  const [, setSupportTick] = useState(0)
+  useEffect(() => { const h = () => setSupportTick(t => t + 1); window.addEventListener('support-staff-loaded', h); void loadSupportStaffIntoStaff(); return () => window.removeEventListener('support-staff-loaded', h) }, [])
   const [selectedClass, setSelectedClass] = useState(initialClass)
   const [scopeType, setScopeType] = useState(canViewEntireSchool ? 'entire' : 'assigned')
   const [selectedTeacher, setSelectedTeacher] = useState('')
@@ -2317,7 +2320,7 @@ export default function TeachingMode({
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 800, fontSize: 12.5, color: '#27364c', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.name}</div>
-                    {withStaffObj ? <div style={{ fontSize: 10, color: '#3f6b76', fontWeight: 600 }}>👤 {withStaffObj.name}</div> : <span style={{ ...S.tag(statusColor[currentLocationStatus] || '#64748b'), fontSize: 10 }}>{currentLocationStatus === 'not-confirmed' ? '○' : statusEmoji[currentLocationStatus]}</span>}
+                    {withStaffObj ? <div style={{ fontSize: 10, color: '#3f6b76', fontWeight: 600 }}>👤 {withStaffObj.id.startsWith('sp-') ? withStaffObj.role + ' - ' : ''}{withStaffObj.name}</div> : <span style={{ ...S.tag(statusColor[currentLocationStatus] || '#64748b'), fontSize: 10 }}>{currentLocationStatus === 'not-confirmed' ? '○' : statusEmoji[currentLocationStatus]}</span>}
                   </div>
                 </div>
 
