@@ -1378,7 +1378,7 @@ export default function TeachingMode({
                   <div style={{ fontSize: 12, color: '#64748b', fontWeight: 700, marginTop: 4 }}>Points</div>
                 </div>
                 <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 16, padding: 16, textAlign: 'center' }}>
-                  <div style={{ fontSize: 30, fontWeight: 800, color: quickActionStudent.reminders >= 4 ? '#9f1239' : '#334155' }}>{quickActionStudent.reminders}</div>
+                  <div style={{ fontSize: 30, fontWeight: 800, color: ((restrictedIntervalCounts ?? intervalReminders)[quickActionStudent.id] || 0) >= 4 ? '#9f1239' : '#334155' }}>{((restrictedIntervalCounts ?? intervalReminders)[quickActionStudent.id] || 0)}</div>
                   <div style={{ fontSize: 12, color: '#64748b', fontWeight: 700, marginTop: 4 }}>Reminders</div>
                 </div>
                 <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 16, padding: 16, textAlign: 'center' }}>
@@ -2324,7 +2324,7 @@ export default function TeachingMode({
                   {restrictedIntervalCounts && <span style={S.badge(thisIntervalReminders >= 6 ? '#9f1239' : '#334155', '#f1f5f9')}>
                     {thisIntervalReminders} / 6 interval deductions
                   </span>}
-                  {s.reminders > 0 && <span style={S.badge('#9f1239', '#fee2e2')}>⚠️ {s.reminders}</span>}
+                  {thisIntervalReminders > 0 && <span style={S.badge('#9f1239', '#fee2e2')}>⚠️ {thisIntervalReminders}</span>}
                 </div>
 
               {(restrictedPointChips?.[s.id] ?? []).length > 0 && (
