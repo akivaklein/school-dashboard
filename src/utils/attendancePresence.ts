@@ -58,7 +58,7 @@ export function buildClassroomAttendanceScopeOptions(
 }
 
 const ARRIVAL_DAILY_STATUSES = new Set(['present', 'late', 'left-early'])
-const ON_CAMPUS_STATUSES = new Set(['present', 'late', 'therapy', 'with-bt'])
+const ON_CAMPUS_STATUSES = new Set(['present', 'late', 'therapy', 'with-bt', 'unknown'])
 const DAILY_ATTENDANCE_LOG_TYPES = new Set(['attendance-update', 'late-details', 'departure-details', 'day-reset'])
 
 function normalizeStatus(value: string | null | undefined): string {
