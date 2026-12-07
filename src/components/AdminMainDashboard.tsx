@@ -368,7 +368,7 @@ export default function AdminMainDashboard({
               const clsPresent = clsStudents.filter(s => isInClassroom(s)).length
               const clsAbsent = clsStudents.filter(s => getDailyAttendanceStatus(s) === 'absent').length
               const clsOut = clsStudents.filter(s => !isInClassroom(s) && isInSchool(s)).length
-              const clsPct = Math.round(clsPresent / clsStudents.length * 100)
+              const clsPct = clsStudents.length ? Math.round(clsPresent / clsStudents.length * 100) : 0
               return (
                 <div key={cls.id} onClick={() => setDrillDown({ title: `${cls.name} — All Students`, students: clsStudents })} style={{ background: '#f8fafc', border: '1px solid #eef0f7', borderRadius: 14, padding: 20, cursor: 'pointer' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
