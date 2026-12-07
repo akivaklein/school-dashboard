@@ -2,23 +2,20 @@ export default function playSound(type: 'positive' | 'negative' | 'redmark' | 's
   try {
     const ctx = new (window.AudioContext || (window as any).webkitAudioContext)()
     if (type === 'chime') {
-    // Loud, exciting attention bell: rising bell notes, then a big ringing chord
-    const comp = ctx.createDynamicsCompressor(); comp.connect(ctx.destination)
-    const master = ctx.createGain(); master.gain.value = 0.9; master.connect(comp)
-    const bell = (f: number, t: number, d: number, v: number) => {
-      const parts: number[][] = [[1, v], [2.76, v * 0.45], [5.4, v * 0.25]]
-      parts.forEach(([m, vv]) => {
+      // Rising siren: two loud whoops
+      const comp = ctx.createDynamicsCompressor(); comp.connect(ctx.destination)
+      const master = ctx.createGain(); master.gain.value = 0.9; master.connect(comp)
+      ;[0, 0.7].forEach(t => {
         const o = ctx.createOscillator(); const g = ctx.createGain()
-        o.type = 'sine'; o.frequency.value = f * m; o.connect(g); g.connect(master)
-        const s = ctx.currentTime + t
-        g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(vv, s + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, s + d)
-        o.start(s); o.stop(s + d + 0.05)
+        o.type = 'sawtooth'; o.connect(g); g.connect(master)
+        const st = ctx.currentTime + t
+        o.frequency.setValueAtTime(500, st); o.frequency.exponentialRampToValueAtTime(1400, st + 0.65)
+        g.gain.setValueAtTime(0.0001, st); g.gain.exponentialRampToValueAtTime(0.4, st + 0.015)
+        g.gain.setValueAtTime(0.4, st + 0.52); g.gain.exponentialRampToValueAtTime(0.0001, st + 0.65)
+        o.start(st); o.stop(st + 0.7)
       })
+      return
     }
-    ;[784, 988, 1175, 1568].forEach((f, i) => bell(f, i * 0.16, 1.2, 0.5))
-    bell(1568, 0.75, 2.4, 0.6); bell(1175, 0.75, 2.4, 0.45); bell(784, 0.75, 2.4, 0.45); bell(392, 0.75, 2.4, 0.35)
-    return
-  }
     if (type === 'negative') {
       // Warning horn: two low blasts
       const t = ctx.currentTime

@@ -393,7 +393,6 @@ export default function TeachingMode({
       setIntervalSeconds(prev => {
         if (prev + 1 >= INTERVAL_DURATION) {
           // Auto chime - move to next interval
-          playSound('store')
           nextInterval()
           return 0
         }
@@ -415,7 +414,7 @@ export default function TeachingMode({
   }
 
   function nextInterval() {
-    playSound('store')
+    playSound('chime')
     // Save this interval's data
     setIntervalHistory(prev => [...prev, {
       interval: intervalNum,
