@@ -84,7 +84,8 @@ export default function TeacherCardsSection() {
   const [unsel, setUnsel] = useState<string[]>([])
   const [basicOpen, setBasicOpen] = useState(false)
   const [bPts, setBPts] = useState('')
-  const saveBasic = (l: { label: string; points: number }[]) => { setBasic(l); try { localStorage.setItem(BASIC_KEY, JSON.stringify(l)) } catch { /* ignore */ } }
+  const saveBasic = (l: { label: string; points: number }[]) => { setBasic(l); try { localStorage.setItem(BASIC_KEY, JSON.stringify(l)) } catch { /* ignore */ } supabase.from('teacher_card_settings').upsert({ key: 'basic_behaviors', value: { items: l }, updated_at: new Date().toISOString() }).then(r => { if (r.error) flash('Saved on this computer only: ' + r.error.message) }) }
+  useEffect(() => { supabase.from('teacher_card_settings').select('value').eq('key', 'basic_behaviors').maybeSingle().then(r => { const it = (r.data as any)?.value?.items; if (Array.isArray(it) && it.length) setBasic(it) }) }, [])
   const addBasic = (sign: 1 | -1) => { const p = Math.abs(parseInt(bPts, 10)); if (!bLabel.trim() || isNaN(p) || p === 0) return flash('Enter a name and a points number'); saveBasic([...basic, { label: bLabel.trim(), points: sign * p }]); setBLabel(''); setBPts('') }
   const applyBasic = async (replace: boolean) => {
     const targets = classes.filter(c => TEACHERS.some(t => t.re.test(c.teacher || '')) && !unsel.includes(c.id))
