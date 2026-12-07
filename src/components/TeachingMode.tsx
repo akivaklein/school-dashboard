@@ -543,7 +543,7 @@ export default function TeachingMode({
     // Resolve to the canonical current student object first — a scoped roster can otherwise
     // hand back a stale copy that no longer reflects a just-changed School Day status.
     const canonicalTargets = targetStudents.map(student => ({ ...resolveCurrentStudent(student), ...(schoolDayFieldsById[Number(student.id)] || {}) }))
-    const changedStudents = canonicalTargets.filter(student => getClassroomAttendanceStatus(student, classroomSessionKey) !== statusForStudent(student))
+    const changedStudents = canonicalTargets.filter(student => getClassroomAttendanceStatus(student, classroomSessionKey) !== statusForStudent(student) || Boolean(schoolDayFieldsById[Number(student.id)]))
     if (changedStudents.length === 0) return true
     if (restrictedPresence) {
       const results = await Promise.all(changedStudents.map(student =>
