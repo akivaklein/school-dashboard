@@ -372,6 +372,10 @@ export default function TeachingMode({
   const INTERVAL_DURATION = 20 * 60 // 20 minutes
   const [intervalHistory, setIntervalHistory] = useState([])
   const [classPoints, setClassPoints] = useState<Record<string, number>>({}) // points earned in this class only; resets when a new class starts
+  // Points earned in this class, all intervals. Teacher view reads the saved events (undo-aware); other views use the live counter.
+  const classPointsFor = (studentId: number): number => restrictedPointChips
+    ? ((restrictedPointChips as any)[studentId] ?? []).reduce((sum: number, chip: any) => sum + (Number(chip.pointsDelta) || 0), 0)
+    : (classPoints[String(studentId)] || 0)
   const [intervalReminders, setIntervalReminders] = useState({}) // {studentId: reminders this interval}
   const [showSummary, setShowSummary] = useState(false)
   const [showStartSessionConfirm, setShowStartSessionConfirm] = useState(false)
@@ -893,15 +897,8 @@ export default function TeachingMode({
                   <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0', borderBottom: '1px solid #f8fafc' }}>
                     <div style={S.avatar(i, 30)}>{initials(s.name)}</div>
                     <div style={{ flex: 1, fontWeight: 600, fontSize: 13 }}>{s.name}</div>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      {intervalHistory.map((iv, j) => (
-                        <div key={j} style={{ width: 28, height: 28, borderRadius: 6, background: iv.reminders[s.id] ? '#fee2e2' : '#dcfce7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: iv.reminders[s.id] ? '#9f1239' : '#56765f' }}>
-                          {iv.reminders[s.id] ? iv.reminders[s.id] : '✓'}
-                        </div>
-                      ))}
-                    </div>
-                    <div style={{ fontSize: 12, color: totalReminders === 0 ? '#56765f' : '#9f1239', fontWeight: 700 }}>
-                      {totalReminders === 0 ? '⭐ Perfect' : `${totalReminders} total`}
+                    <div style={{ fontSize: 12, color: classPointsFor(s.id) < 0 ? '#9f1239' : '#56765f', fontWeight: 700 }}>
+                      {classPointsFor(s.id) > 0 ? '+' : ''}{classPointsFor(s.id)} pts this class
                     </div>
                   </div>
                 )
@@ -2325,14 +2322,14 @@ export default function TeachingMode({
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <span style={S.badge('#92400e', '#fef3c7')}>{(classPoints[String(s.id)] || 0) > 0 ? '+' : ''}{classPoints[String(s.id)] || 0} pts this class</span>
+                  <span style={S.badge('#92400e', '#fef3c7')}>{classPointsFor(s.id) > 0 ? '+' : ''}{classPointsFor(s.id)} pts this class</span>
                   {restrictedIntervalCounts && <span style={S.badge(thisIntervalReminders >= 6 ? '#9f1239' : '#334155', '#f1f5f9')}>
                     {thisIntervalReminders} / 6 interval deductions
                   </span>}
                   {thisIntervalReminders > 0 && <span style={S.badge('#9f1239', '#fee2e2')}>⚠️ {thisIntervalReminders}</span>}
                 </div>
 
-              {(restrictedPointChips?.[s.id] ?? []).length > 0 && (
+              {false && (restrictedPointChips?.[s.id] ?? []).length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 8 }} onClick={e => e.stopPropagation()}>
                   {(restrictedPointChips?.[s.id] ?? []).map(chip => (
                     <span
