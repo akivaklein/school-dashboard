@@ -24,6 +24,7 @@ export default function StudentCardsSection() {
   const [buys, setBuys] = useState<any[]>([])
   const [regs, setRegs] = useState<RegisterAccountSummary[] | null>(null)
   const [pin, setPin] = useState('')
+  const [pins, setPins] = useState<Record<string, string>>({})
   const [msg, setMsg] = useState('')
   const [loading, setLoading] = useState(true)
   const [q, setQ] = useState('')
@@ -49,6 +50,7 @@ export default function StudentCardsSection() {
     supabase.from('store_redemptions').select('item_name,cost,created_at').eq('student_id', sid).order('created_at', { ascending: false }).limit(200).then(r => setBuys(r.data || []))
   }, [sid])
   useEffect(() => { if (tab === 'Canteen' && !regs) listRegisterAccounts().then(setRegs).catch(() => setRegs([])) }, [tab, regs])
+  useEffect(() => { if (tab === 'Canteen') supabase.from('register_pins').select('user_id,pin').then(r => { const m: Record<string, string> = {}; (r.data || []).forEach((x: any) => { m[x.user_id] = x.pin }); setPins(m) }) }, [tab, regs])
 
   const st = students.find(s => s.id === sid)
   const myClasses = useMemo(() => classes.filter(c => [...assign, ...extra].some(r => r.student_id === sid && r.class_id === c.id)), [classes, assign, extra, sid])
@@ -64,12 +66,12 @@ export default function StudentCardsSection() {
   const turnOn = async () => {
     if (!st) return
     if (!/^\d{4}$/.test(pin)) return flash('PIN must be exactly 4 digits')
-    try { await createRegisterAccount({ displayName: nameOf(st), password: pin }); flash('Register login created for ' + nameOf(st) + ', PIN ' + pin + '. Copy it now.'); setPin(''); setRegs(null) } catch (e: any) { flash(e.message || 'Could not create register login') }
+    try { await createRegisterAccount({ displayName: nameOf(st), password: pin }); const fresh = await listRegisterAccounts().catch(() => [] as RegisterAccountSummary[]); const mine = fresh.find(r => r.displayName.trim().toLowerCase() === nameOf(st).trim().toLowerCase()); if (mine) await supabase.from('register_pins').upsert({ user_id: mine.id, display_name: nameOf(st), pin, updated_at: new Date().toISOString() }); flash('Register login created for ' + nameOf(st) + ', PIN ' + pin + '. Copy it now.'); setPin(''); setRegs(null) } catch (e: any) { flash(e.message || 'Could not create register login') }
   }
   const newPin = async () => {
     if (!reg) return
     if (!/^\d{4}$/.test(pin)) return flash('PIN must be exactly 4 digits')
-    try { await resetRegisterPin(reg.id, pin); flash('New PIN set: ' + pin + '. Copy it now.'); setPin('') } catch (e: any) { flash(e.message || 'Could not set PIN') }
+    try { await resetRegisterPin(reg.id, pin); await supabase.from('register_pins').upsert({ user_id: reg.id, display_name: reg.displayName, pin, updated_at: new Date().toISOString() }); setPins({ ...pins, [reg.id]: pin }); flash('New PIN set: ' + pin + '. Copy it now.'); setPin('') } catch (e: any) { flash(e.message || 'Could not set PIN') }
   }
 
   if (loading) return <div style={{ padding: 16 }}>Loading students...</div>
@@ -130,6 +132,7 @@ export default function StudentCardsSection() {
             <div style={{ fontWeight: 700, marginBottom: 6 }}>Canteen register login</div>
             {!regs ? <div style={muted}>Loading...</div> : reg ? <div>
               <div style={{ fontSize: 13, marginBottom: 6 }}>Can work at the canteen: <b>Yes</b> - register name <b>{reg.displayName}</b> ({reg.active ? 'Active' : 'Inactive'})</div>
+              <div style={{ fontSize: 13, marginBottom: 6 }}>Current PIN: {pins[reg.id] ? <b style={{ letterSpacing: 2 }}>{pins[reg.id]}</b> : <span style={muted}>not saved yet - set a new PIN below to see it here</span>}</div>
               <div style={{ display: 'flex', gap: 8 }}><input value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="new 4-digit PIN" style={{ ...inp, width: 150 }} /><button style={primary} onClick={newPin}>Set new PIN</button></div>
               <div style={{ ...muted, marginTop: 6 }}>To turn this login off, use Setup &gt; Canteen Registers.</div>
             </div> : <div>
