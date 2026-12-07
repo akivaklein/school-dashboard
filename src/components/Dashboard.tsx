@@ -3849,6 +3849,7 @@ export default function Dashboard({ teacherUser, onTeacherSessionLogout }: Dashb
     { id: 'register-accounts', label: 'Canteen Registers', icon: '🧾', group: 'People & Staff' },
     { id: 'classes-divisions', label: 'Classes & Divisions', icon: '🏫', group: 'School Structure' },
     { id: 'instructional-groups', label: 'Periods & Instructional Groups', icon: '🗓️', group: 'School Structure' },
+    { id: 'class-reports', label: 'Class Reports', icon: '', group: 'School Structure' },
     { id: 'teaching', label: 'Behavior & Testing Options', icon: '📝', group: 'Rules & Options' },
     { id: 'vip', label: 'VIP Rules', icon: '⭐', group: 'Rules & Options' },
     { id: 'store', label: 'Store Sales', icon: '🏷️', group: 'Rules & Options' },
