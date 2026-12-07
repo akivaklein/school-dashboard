@@ -58,6 +58,7 @@ function GrantedClass({ classId, toolbar, session, onStart, className, sessionBu
   const [students, setStudents] = useState<Student[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [report, setReport] = useState<any>(null)
   const [pointError, setPointError] = useState('')
   const [pointChips, setPointChips] = useState<Array<{ event_id: number; student_id: number; points_delta: number; reason: string }>>([])
   const [chipsVersion, setChipsVersion] = useState(0)
@@ -328,6 +329,12 @@ export default function MyClassroom({ onLogout, teacherName = "" }: { onLogout: 
   async function changeSession(action: 'start' | 'next' | 'finish', targetClassId = classId) {
     if (sessionBusy || !targetClassId) return
     setSessionBusy(true)
+    if (action === 'finish' && session?.id) {
+      try {
+        const { data: rep } = await supabase.rpc('teacher_classroom_report', { p_session_id: session.id })
+        if (rep) setReport(rep)
+      } catch (e) { console.error('Report failed', e) }
+    }
     setError('')
     try {
       const { data, error } = await supabase.rpc('teacher_classroom_session', {
@@ -359,9 +366,48 @@ export default function MyClassroom({ onLogout, teacherName = "" }: { onLogout: 
     }
     await onLogout()
   }
+  const fmtReportTime = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '')
+  const reportStudents: any[] = Array.isArray(report?.students) ? report.students : []
+  const reportModal = report ? (
+    <div role="dialog" aria-modal="true" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div style={{ background: '#fff', borderRadius: 16, maxWidth: 680, width: '100%', maxHeight: '90vh', overflow: 'auto', padding: 20, color: '#1f2937', textAlign: 'left' }}>
+        <h2 style={{ margin: '0 0 4px', fontSize: 22 }}>Class Report</h2>
+        <p style={{ margin: '0 0 12px', color: '#6b7280', fontSize: 14 }}>
+          {report.started_at ? `${new Date(report.started_at).toLocaleDateString()}  ${fmtReportTime(report.started_at)}  ${fmtReportTime(report.ended_at)}` : ''}
+        </p>
+        <p style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 700 }}>
+          Class total: {Number(report.total_points || 0) > 0 ? '+' : ''}{Number(report.total_points || 0)} pts  In class: {reportStudents.filter(r => r.was_in_class).length} of {reportStudents.length}
+        </p>
+        <div style={{ display: 'grid', gap: 8 }}>
+          {reportStudents.map((r: any) => (
+            <div key={r.student_id} style={{ border: '1px solid #e5e7eb', borderRadius: 10, padding: '8px 12px', background: r.was_in_class ? '#fff' : '#f9fafb' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontWeight: 700 }}>
+                <span>{r.name}</span>
+                <span style={{ color: Number(r.points) < 0 ? '#b91c1c' : '#047857' }}>{Number(r.points) > 0 ? '+' : ''}{Number(r.points || 0)} pts</span>
+              </div>
+              <div style={{ fontSize: 13, color: '#4b5563', marginTop: 2 }}>
+                {r.was_in_class ? 'Was in class' : 'Not in class'}
+                {'  '}Reminders: Interval 1 = {r.reminders_interval_1 || 0}, Interval 2 = {r.reminders_interval_2 || 0}
+              </div>
+              {Array.isArray(r.sign_outs) && r.sign_outs.length > 0 && (
+                <div style={{ fontSize: 13, color: '#92400e', marginTop: 2 }}>
+                  {r.sign_outs.map((o: any, i: number) => (
+                    <div key={i}>Signed out {fmtReportTime(o.at)}{o.note ? `  ${o.note}` : ''}</div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        <button type="button" onClick={() => setReport(null)} style={{ marginTop: 16, width: '100%', padding: '12px 16px', borderRadius: 10, border: 'none', background: '#244e7a', color: '#fff', fontSize: 16, fontWeight: 700, cursor: 'pointer' }}>Close</button>
+      </div>
+    </div>
+  ) : null
+
+
 
   const toolbar = (
-    <header className="hadran-classroom hadran-classroom__header">
+    <>{reportModal}<header className="hadran-classroom hadran-classroom__header">
       <h1>My Classroom</h1>
         {teacherName && <span className="hadran-classroom__teacher" style={{ fontWeight: 700, color: "#244e7a" }}>{teacherName}</span>}
       {Boolean(classes?.length) && (
@@ -394,7 +440,7 @@ export default function MyClassroom({ onLogout, teacherName = "" }: { onLogout: 
       )}
       {error && <span role="alert">{error}</span>}
       <button className="hadran-classroom__signout" type="button" onClick={() => void handleSignOut()}>Sign out</button>
-    </header>
+    </header></>
   )
 
   return selectedClass ? <GrantedClass
