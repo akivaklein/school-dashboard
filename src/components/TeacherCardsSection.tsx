@@ -65,7 +65,7 @@ export default function TeacherCardsSection() {
   const t = TEACHERS[ti]
   const myClasses = useMemo(() => classes.filter(c => t.re.test(c.teacher || '')), [classes, t])
   const nameOf = (s: any) => s.name || [s.first_name, s.last_name].filter(Boolean).join(' ') || ('Student ' + s.id)
-  const divIds = (divKey?: string) => new Set(assign.filter(r => classes.find(c => c.id === r.class_id)?.division_key === divKey && students.some(x => x.id === r.student_id && !/^test\b/i.test(nameOf(x)))).map(r => r.student_id))
+  const divIds = (divKey?: string) => new Set(assign.filter(r => classes.find(c => c.id === r.class_id)?.division_key === divKey && students.some(x => x.id === r.student_id && !/^(test\b|pinchas eliyahu barber)/i.test(nameOf(x)))).map(r => r.student_id))
   const membersOf = (classId: string) => {
     const ok = divIds(classes.find(c => c.id === classId)?.division_key)
     return [...new Set([...assign, ...extra].filter(r => r.class_id === classId && ok.has(r.student_id)).map(r => r.student_id))]
@@ -78,6 +78,26 @@ export default function TeacherCardsSection() {
   const refreshBehs = async () => { if (behCls) setBehs(await loadClassBehaviors(behCls, false).catch(() => [])); else setBehs([]) }
   useEffect(() => { refreshBehs() }, [behCls])
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 2500) }
+  const BASIC_KEY = 'tc_basic_behaviors_v1'
+  const [basic, setBasic] = useState<{ label: string; points: number }[]>(() => { try { const x = localStorage.getItem('tc_basic_behaviors_v1'); if (x) return JSON.parse(x) } catch { /* ignore */ } return [{ label: 'Great effort', points: 2 }, { label: 'Helping a friend', points: 2 }, { label: 'Excellent participation', points: 1 }, { label: 'On time and ready', points: 1 }, { label: 'Talking out of turn', points: -1 }, { label: 'Out of seat', points: -1 }, { label: 'Disrespect', points: -2 }, { label: 'Not prepared', points: -1 }] })
+  const [bLabel, setBLabel] = useState('')
+  const [bPts, setBPts] = useState('')
+  const saveBasic = (l: { label: string; points: number }[]) => { setBasic(l); try { localStorage.setItem(BASIC_KEY, JSON.stringify(l)) } catch { /* ignore */ } }
+  const addBasic = (sign: 1 | -1) => { const p = Math.abs(parseInt(bPts, 10)); if (!bLabel.trim() || isNaN(p) || p === 0) return flash('Enter a name and a points number'); saveBasic([...basic, { label: bLabel.trim(), points: sign * p }]); setBLabel(''); setBPts('') }
+  const applyBasic = async (replace: boolean) => {
+    const targets = classes.filter(c => TEACHERS.some(t => t.re.test(c.teacher || '')))
+    if (!window.confirm((replace ? 'REPLACE every behavior' : 'ADD the basic behaviors') + ' on ' + targets.length + ' classes of the four teachers? ' + (replace ? 'Old behaviors will be archived.' : 'Existing ones are kept.'))) return
+    try {
+      for (const c of targets) {
+        const ex = await loadClassBehaviors(c.id, false).catch(() => [] as ClassBehaviorOption[])
+        let keep = ex
+        if (replace) { for (const b of ex) await saveClassBehavior(c.id, { label: b.label, points: b.points, sort_order: b.sort_order, enabled: false }, b, true); keep = [] }
+        let order = keep.length
+        for (const b of basic) { if (keep.some(k => k.label.toLowerCase() === b.label.toLowerCase())) continue; order += 1; await saveClassBehavior(c.id, { label: b.label, points: b.points, sort_order: order, enabled: true }) }
+      }
+      flash('Basic behaviors applied to ' + targets.length + ' classes'); await refreshBehs()
+    } catch (e) { flash(e instanceof Error ? e.message : 'Could not apply') }
+  }
   const savePoints = async (b: ClassBehaviorOption, v: string) => {
     const p = parseInt(v, 10)
     if (isNaN(p) || p === 0) { flash('Points must be a number, not 0'); return refreshBehs() }
@@ -243,6 +263,35 @@ export default function TeacherCardsSection() {
           </div>)}
           {tab === 'Behaviors' && (
             <div>
+            <div style={{ ...box, marginBottom: 14, background: '#f8fafc' }}>
+              <div style={{ fontWeight: 800 }}>Basic behaviors (for every class)</div>
+              <div style={{ ...muted, marginBottom: 8 }}>Edit this one list, then apply it to all four teachers' classes. Each class can still be customized below.</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 14 }}>
+                {([1, -1] as const).map(sg => (
+                  <div key={sg}>
+                    <div style={{ fontWeight: 700, color: sg === 1 ? '#16794a' : '#b45309' }}>{sg === 1 ? 'Positive' : 'Needs work'}</div>
+                    {basic.filter(b => (sg === 1 ? b.points > 0 : b.points < 0)).map(b => (
+                      <div key={b.label} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '4px 0', borderBottom: '1px solid #f1f5f9' }}>
+                        <span style={{ flex: 1, fontSize: 13 }}>{b.label}</span>
+                        <input defaultValue={b.points} onBlur={e => { const v = parseInt(e.target.value, 10); if (!isNaN(v) && v !== 0 && Math.sign(v) === sg) saveBasic(basic.map(x => x === b ? { ...x, points: v } : x)) }} style={{ ...inp, width: 56, textAlign: 'center' }} />
+                        <button style={{ ...btn, color: '#b42318' }} onClick={() => saveBasic(basic.filter(x => x !== b))}>Remove</button>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
+                <input value={bLabel} onChange={e => setBLabel(e.target.value)} placeholder="New basic behavior" style={{ ...inp, flex: 1, minWidth: 160 }} />
+                <input value={bPts} onChange={e => setBPts(e.target.value)} placeholder="Points" style={{ ...inp, width: 70 }} />
+                <button style={btn} onClick={() => addBasic(1)}>+ Positive</button>
+                <button style={btn} onClick={() => addBasic(-1)}>+ Negative</button>
+              </div>
+              <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+                <button style={{ ...btn, background: '#1d4ed8', color: '#fff' }} onClick={() => applyBasic(false)}>Add to all classes</button>
+                <button style={{ ...btn, color: '#b42318' }} onClick={() => applyBasic(true)}>Replace all classes with this list</button>
+              </div>
+            </div>
+
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10, flexWrap: 'wrap' }}><b>Behaviors for class</b>
                 <select value={behCls} onChange={e => setBehCls(e.target.value)} style={inp}>{myClasses.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
                 <span style={{ flex: 1 }} /><select value={copyFrom} onChange={e => setCopyFrom(e.target.value)} style={inp}><option value="">Copy from...</option>{classes.filter(c => c.id !== behCls).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select><button style={btn} onClick={copyBehaviors}>Copy behaviors</button>
