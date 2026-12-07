@@ -25,6 +25,8 @@ Deno.serve(async request => {
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
   const resendApiKey = Deno.env.get('RESEND_API_KEY') || ''
   const fromEmail = Deno.env.get('RESEND_FROM_EMAIL') || ''
+  const gmailUser = Deno.env.get('GMAIL_USER') || ''
+  const gmailPass = Deno.env.get('GMAIL_APP_PASSWORD') || ''
   const recipientEmail = Deno.env.get('STUDENT_TASK_NOTIFICATION_EMAIL') || ''
   const connextApiKey = Deno.env.get('CONNEXT_API_KEY') || ''
   const connextReminderGroup = Number(Deno.env.get('CONNEXT_REMINDER_GROUP') || '')
@@ -33,15 +35,15 @@ Deno.serve(async request => {
 
   const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } })
   const consequences = { sent: 0, failed: 0, providerFailures: {} as Record<string, number> }
-  if (resendApiKey && fromEmail) {
-    const { data, error } = await admin.rpc('claim_classroom_consequence_deliveries', { p_sender: fromEmail })
+  if ((resendApiKey && fromEmail) || (gmailUser && gmailPass)) {
+    const { data, error } = await admin.rpc('claim_classroom_consequence_deliveries', { p_sender: gmailUser && gmailPass ? 'School Reminders <' + gmailUser + '>' : fromEmail })
     if (error) {
       console.error('Unable to claim classroom consequences:', error.code)
       consequences.failed += 1
     } else {
       await Promise.all(((data ?? []) as ConsequenceDelivery[]).map(async delivery => {
         try {
-          const providerId = await sendConsequenceEmail(delivery, resendApiKey)
+          const providerId = gmailUser && gmailPass ? await (await import('./gmailConsequences.ts')).sendConsequenceEmailGmail(delivery, gmailUser, gmailPass) : await sendConsequenceEmail(delivery, resendApiKey)
           const result = await admin.rpc('complete_classroom_consequence_delivery', { p_id: delivery.id, p_provider_id: providerId })
           if (result.error) throw new Error('Unable to complete classroom consequence delivery')
           consequences.sent += 1
