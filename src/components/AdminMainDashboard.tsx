@@ -74,7 +74,14 @@ additionalClassIdsByStudent = {},
   )
 
   const inSchoolNowStudents = students.filter(s => isInSchool(s))
-  const unknownStudents = students.filter(s => s.status === 'unknown')
+  const todayKeyForUnknown = new Date().toLocaleDateString('en-CA')
+  const unknownStudents = students.filter((s: any) => {
+    if (s.status !== 'unknown') return false
+    const stamps = (Array.isArray(s.classLog) ? s.classLog : []).map((e: any) => e?.recordedAt).filter(Boolean).sort()
+    const last = stamps[stamps.length - 1]
+    // Only count a boy as unknown if his last recorded activity is from today
+    return !last || new Date(last).toLocaleDateString('en-CA') === todayKeyForUnknown
+  })
   const knownLocationCount = Math.max(total - unknown, 0)
   const accountedForPct = total > 0 ? Math.round((knownLocationCount / total) * 100) : 0
   const knownLocationAngle = total > 0 ? (knownLocationCount / total) * 360 : 0
@@ -91,9 +98,8 @@ const timer = setInterval(() => setClockHour(new Date().getHours()), 60000)
 return () => clearInterval(timer)
 }, [])
 const homeroomClassIds = new Set(Object.values(CLASS_ID_BY_GRADE))
-const classTeacherPattern = clockHour < 12 ? /schul|schult|shimbor|schimbor/i : /klein|markow/i
-const nowClasses = (CLASSES || []).filter(c => !homeroomClassIds.has(c.id) && !/test/i.test(String(c.name || '')) && classTeacherPattern.test(String(c.teacher || '')))
-const classCards = nowClasses.length > 0 ? nowClasses : (CLASSES || [])
+const gradeClasses = (CLASSES || []).filter(c => homeroomClassIds.has(c.id))
+const classCards = gradeClasses.length > 0 ? gradeClasses : (CLASSES || [])
 
 const classLabelById = Object.fromEntries((CLASSES || []).map(cls => [cls.id, cls.name]))
 
