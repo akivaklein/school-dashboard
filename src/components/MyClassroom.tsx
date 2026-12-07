@@ -1,3 +1,4 @@
+import playSound from '../utils/playSound'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../supabaseClient'
 import type { ClassroomPointOption } from '../services/classBehaviorOptionsService'
@@ -308,6 +309,20 @@ export default function MyClassroom({ onLogout, teacherName = "" }: { onLogout: 
   const selectedClass = classes?.find(item => item.class_id === classId)
   const [error, setError] = useState('')
   const [report, setReport] = useState<any>(null)
+  const INTERVAL_REMINDER_MINUTES = 20
+  const [intervalStart, setIntervalStart] = useState<string | null>(null)
+  const [nowTick, setNowTick] = useState(() => Date.now())
+  const [reminderDismissed, setReminderDismissed] = useState('')
+  useEffect(() => {
+    let alive = true
+    if (!session?.id || session.interval !== 1) { setIntervalStart(null); return }
+    void supabase.rpc('teacher_classroom_session_started_at', { p_session_id: session.id }).then(({ data }) => { if (alive && data) setIntervalStart(String(data)) })
+    const t = window.setInterval(() => setNowTick(Date.now()), 15000)
+    return () => { alive = false; window.clearInterval(t) }
+  }, [session?.id, session?.interval])
+  const minutesIn = intervalStart ? Math.floor((nowTick - new Date(intervalStart).getTime()) / 60000) : 0
+  const showReminder = Boolean(session && session.interval === 1 && intervalStart && minutesIn >= INTERVAL_REMINDER_MINUTES && reminderDismissed !== session.id)
+  useEffect(() => { if (showReminder) playSound('chime') }, [showReminder])
 
   useEffect(() => {
     let current = true
@@ -366,6 +381,13 @@ export default function MyClassroom({ onLogout, teacherName = "" }: { onLogout: 
     }
     await onLogout()
   }
+  const reminderBanner = showReminder ? (
+    <div role="alert" style={{ background: '#fff7ed', border: '2px solid #f59e0b', borderRadius: 12, padding: '10px 14px', margin: '8px 0', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', fontWeight: 700, color: '#92400e' }}>
+      <span>{minutesIn} minutes into class. Give Interval 1 points (0 is fine), then start Interval 2.</span>
+      <button type="button" disabled={sessionBusy} onClick={() => void changeSession('next')}>Start Interval 2</button>
+      <button type="button" onClick={() => setReminderDismissed(session?.id || '')}>Later</button>
+    </div>
+  ) : null
   const fmtReportTime = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '')
   const reportStudents: any[] = Array.isArray(report?.students) ? report.students : []
   const reportModal = report ? (
@@ -434,13 +456,13 @@ export default function MyClassroom({ onLogout, teacherName = "" }: { onLogout: 
       {session && (
         <>
           <strong>Interval {session.interval} of 2</strong>
-          {session.interval === 1 && <button type="button" disabled={sessionBusy} onClick={() => void changeSession('next')}>Start Interval 2</button>}
+          <button type="button" onClick={() => playSound('chime')}>🔔 Chime</button>{session.interval === 1 && <button type="button" disabled={sessionBusy} onClick={() => void changeSession('next')}>Start Interval 2</button>}
           <button className="hadran-classroom__finish" type="button" disabled={sessionBusy} onClick={() => void changeSession('finish')}>Finish Class</button>
         </>
       )}
       {error && <span role="alert">{error}</span>}
       <button className="hadran-classroom__signout" type="button" onClick={() => void handleSignOut()}>Sign out</button>
-    </header></>
+    </header>{reminderBanner}</>
   )
 
   return selectedClass ? <GrantedClass
