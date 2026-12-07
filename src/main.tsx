@@ -4,6 +4,7 @@ import './index.css'
 import App from './App.tsx'
 import AppErrorBoundary from './components/AppErrorBoundary.tsx'
 import { supabase } from './supabaseClient.ts'
+import './utils/idleSignOut'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
