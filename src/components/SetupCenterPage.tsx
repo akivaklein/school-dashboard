@@ -9,6 +9,7 @@ import SetupSchoolStructureSection from './SetupSchoolStructureSection'
 import StaffDirectoryPage from './StaffDirectoryPage'
 import StudentCardsSection from './StudentCardsSection'
 import TeacherCardsSection from './TeacherCardsSection'
+import SupportStaffSection from './SupportStaffSection'
 import RegisterAccountsSection from './RegisterAccountsSection'
 import DataCleanupSection from './DataCleanupSection'
 import SetupInstructionalGroupsSection from './SetupInstructionalGroupsSection'
@@ -387,6 +388,7 @@ export default function SetupCenterPage({
           )}
           {setupTab === 'student-cards' && <StudentCardsSection />}
           {setupTab === 'teacher-cards' && <TeacherCardsSection />}
+          {setupTab === 'support-staff' && <SupportStaffSection />}
           {setupTab === 'register-accounts' && <RegisterAccountsSection S={S} />}
       </div>
     </div>
