@@ -943,7 +943,7 @@ export default function TeachingMode({
             <div style={{ padding: 18 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
                 <div style={{ fontSize: 12, color: '#334155', fontWeight: 700 }}>
-                  In class confirmed: {confirmedInClassIds.length} / {filtered.filter(student => isInSchool(student)).length}
+                  In class confirmed: {confirmedInClassIds.length} / {filtered.length}
                 </div>
                 <button
                   onClick={() => {
@@ -980,7 +980,6 @@ export default function TeachingMode({
                       <input
                         type="checkbox"
                         checked={checked}
-                        disabled={outOfSchool}
                         onChange={() => toggleConfirmedInClass(student.id)}
                       />
                       <div>
