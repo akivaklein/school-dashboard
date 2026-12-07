@@ -1,3 +1,4 @@
+import { isPracticeStudent } from '../utils/practiceStudents'
 import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense, type CSSProperties } from 'react'
 import { supabase } from '../supabaseClient'
 import playSound from '../utils/playSound'
@@ -3760,7 +3761,7 @@ export default function Dashboard({ teacherUser, onTeacherSessionLogout }: Dashb
     ? assignedTeacherStudentIds
     : getTeacherAssignedStudentIds(effectiveUserName, setupAssignments)
   const assignedStaffStudentSet = new Set(assignedStaffStudentIds)
-  const visibleStudents = isStoreRole
+  const visibleStudentsWithPractice = isStoreRole
     ? allActiveStudents
     : isTeacherRole
       ? assignedTeacherStudentIds.length > 0
@@ -3775,6 +3776,7 @@ export default function Dashboard({ teacherUser, onTeacherSessionLogout }: Dashb
         : isLeadershipRole(effectiveRole)
           ? activeStudents
           : divisionScopedStudents
+  const visibleStudents = visibleStudentsWithPractice.filter(s => !isPracticeStudent(s))
   const divisionOptions = userAccess.divisions.length > 1 ? ['all', ...userAccess.divisions] : userAccess.divisions
   const present = visibleStudents.filter(s => isInSchool(s)).length
   const absent = visibleStudents.filter(s => getDailyAttendanceStatus(s) === 'absent').length
