@@ -52,7 +52,7 @@ export function buildClassroomSessionKey({ date = new Date(), scopeType, scopeVa
   // from the key.
   void scopeType
   void scopeValue
-  return [localDateKey(date), String(periodId || 'manual')].join(':')
+  return [localDateKey(date), String(periodId || (date.getHours() < 12 ? 'am' : 'pm'))].join(':')
 }
 
 // Canonical id -> student lookup so every scope reads the exact same, current attendance
