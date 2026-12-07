@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabaseClient'
-import { loadClasses, type PersistedClass } from '../services/schoolStructureService'
+import { loadClasses, upsertClass, type PersistedClass } from '../services/schoolStructureService'
 import { loadAdditionalClassMemberships, addStudentToClass, removeStudentFromClass } from '../services/classMembershipService'
 import { listDashboardUsers, updateDashboardUser, createClassroomUser, setClassroomUserPassword, type ManagedDashboardUser } from '../services/userManagementService'
 import { mergePermissionsForRole, PERMISSION_SECTIONS, PERMISSION_LEVELS, type PermissionMatrix } from '../utils/permissions'
 import { loadClassBehaviors, saveClassBehavior, type ClassBehaviorOption } from '../services/classBehaviorOptionsService'
 
-const TEACHERS = [
+const BASE_TEACHERS = [
   { label: 'Rabbi Schultz', shift: 'Morning', re: /rabbi\s+.*(schul|shultz)/i },
   { label: 'Rabbi Shimborsky', shift: 'Morning', re: /rabbi\s+.*(shimbor|schimbor)/i },
   { label: 'Rabbi Klein', shift: 'Afternoon', re: /rabbi\s+.*klein/i },
@@ -62,6 +62,61 @@ export default function TeacherCardsSection() {
     return () => { alive = false }
   }, [])
 
+  const TEACHERS = useMemo(() => {
+    const out: { label: string; shift: string; re: RegExp }[] = [...BASE_TEACHERS]
+    const seen = new Set<string>()
+    for (const c of classes) {
+      const nm = String(c.teacher || '').trim()
+      if (!nm || !String(c.id).startsWith('tc-') || seen.has(nm.toLowerCase())) continue
+      seen.add(nm.toLowerCase())
+      out.push({ label: nm, shift: '', re: new RegExp('^' + nm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i') })
+    }
+    return out
+  }, [classes])
+  const [addOpen, setAddOpen] = useState(false)
+  const [addName, setAddName] = useState('')
+  const [addUser, setAddUser] = useState('')
+  const [addPw, setAddPw] = useState('')
+  const [addHome, setAddHome] = useState('')
+  const [addSubs, setAddSubs] = useState<Set<string>>(new Set())
+  const [addNewSub, setAddNewSub] = useState('')
+  const [extraSubs, setExtraSubs] = useState<string[]>([])
+  const [addBusy, setAddBusy] = useState(false)
+  const [addDone, setAddDone] = useState<{ name: string; username: string; password: string } | null>(null)
+  const slugOf = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  const addSubjectOptions = useMemo(() => {
+    const s = new Set<string>(['Gemara', 'Mishna', 'Halacha', 'Math', 'Reading'])
+    classes.forEach(c => { if (String(c.id).startsWith('tc-') && c.name && c.name !== c.grade) s.add(c.name) })
+    extraSubs.forEach(x => s.add(x))
+    return [...s]
+  }, [classes, extraSubs])
+  const closeAdd = () => { setAddOpen(false); setAddDone(null); setAddName(''); setAddUser(''); setAddPw(''); setAddHome(''); setAddSubs(new Set()); setAddNewSub('') }
+  const saveNewTeacher = async () => {
+    const name = addName.trim()
+    const uname = addUser.trim().toLowerCase()
+    const subs = [...addSubs]
+    if (name.length < 3) return flash('Enter the teacher name')
+    if (!/^[a-z0-9][a-z0-9_-]{2,39}$/.test(uname)) return flash('Username: 3 to 40 letters or numbers, no spaces')
+    if (subs.length === 0 && !addHome.trim()) return flash('Pick at least one subject')
+    if (TEACHERS.some(x => x.label.toLowerCase() === name.toLowerCase())) return flash('A teacher with that name already exists')
+    const pwd = addPw.trim() || Array.from(crypto.getRandomValues(new Uint8Array(10))).map(b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('')
+    if (pwd.length < 8) return flash('Password needs at least 8 characters')
+    setAddBusy(true)
+    try {
+      const key = 'tc-' + slugOf(name) + '-' + Math.random().toString(36).slice(2, 6)
+      const names = [...(addHome.trim() ? [addHome.trim()] : []), ...subs]
+      const ids: string[] = []
+      for (const cn of names) {
+        const id = key + '-' + slugOf(cn)
+        const ok = await upsertClass({ id, name: cn, grade: addHome.trim(), teacher: name, divisionKey: key })
+        if (!ok) throw new Error('Could not create class ' + cn)
+        ids.push(id)
+      }
+      await createClassroomUser({ displayName: name, username: uname, password: pwd, role: 'teacher', classIds: ids, permissions: mergePermissionsForRole('teacher', undefined as any) })
+      setClasses(await loadClasses())
+      setAddDone({ name, username: uname, password: pwd })
+    } catch (e: any) { flash(e.message || 'Could not add teacher') } finally { setAddBusy(false) }
+  }
   const t = TEACHERS[ti]
   const myClasses = useMemo(() => classes.filter(c => t.re.test(c.teacher || '')), [classes, t])
   const nameOf = (s: any) => s.name || [s.first_name, s.last_name].filter(Boolean).join(' ') || ('Student ' + s.id)
@@ -256,6 +311,44 @@ export default function TeacherCardsSection() {
             {inf.cl.length ? inf.cl.map(c => <div key={c.id} style={{ fontSize: 13, padding: '3px 0' }}>{c.name}</div>) : <div style={muted}>No classes yet</div>}
             <div style={{ ...muted, marginTop: 8 }}>{inf.boys} boys</div>
           </div>) })}
+        <div onClick={() => setAddOpen(true)} style={{ ...box, cursor: 'pointer', border: '2px dashed #94a3b8', background: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 130, fontWeight: 800, color: '#244e7a' }}>+ Add Teacher</div>
+        {addOpen && (
+          <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+            <div style={{ ...box, background: '#fff', width: '100%', maxWidth: 560, maxHeight: '90vh', overflow: 'auto', padding: 18 }}>
+              {addDone ? (
+                <div>
+                  <div style={{ fontWeight: 800, fontSize: 18 }}>Teacher added</div>
+                  <p>{addDone.name} can now sign in. Copy this password now, it will not be shown again.</p>
+                  <div style={{ ...box, background: '#f8fafc' }}>Username: <b>{addDone.username}</b><br />Password: <b>{addDone.password}</b></div>
+                  <p style={muted}>His classes start with no boys. Pick his boys on the Classes &amp; Students tab (one list covers all his subjects).</p>
+                  <button style={btn} onClick={closeAdd}>Done</button>
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gap: 8 }}>
+                  <div style={{ fontWeight: 800, fontSize: 18 }}>Add Teacher</div>
+                  <input style={inp} placeholder="Teacher name (e.g. Rabbi Cohen)" value={addName} onChange={e => setAddName(e.target.value)} />
+                  <input style={inp} placeholder="Login username (e.g. rcohen)" value={addUser} onChange={e => setAddUser(e.target.value)} />
+                  <input style={inp} placeholder="Password (leave empty to auto-generate)" value={addPw} onChange={e => setAddPw(e.target.value)} />
+                  <input style={inp} placeholder="Homeroom class (optional, e.g. 6th Grade)" value={addHome} onChange={e => setAddHome(e.target.value)} />
+                  <div style={{ fontWeight: 700 }}>Subjects he teaches (tap to select)</div>
+                  <div>
+                    {addSubjectOptions.map(s => (
+                      <span key={s} onClick={() => setAddSubs(p => { const n = new Set(p); if (n.has(s)) n.delete(s); else n.add(s); return n })} style={{ display: 'inline-block', padding: '8px 14px', border: '1px solid #cbd5e1', borderRadius: 999, margin: '4px 4px 0 0', cursor: 'pointer', userSelect: 'none', background: addSubs.has(s) ? '#244e7a' : '#fff', color: addSubs.has(s) ? '#fff' : '#1f2937' }}>{s}</span>
+                    ))}
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <input style={{ ...inp, flex: 1 }} placeholder="New subject, e.g. Chumash" value={addNewSub} onChange={e => setAddNewSub(e.target.value)} />
+                    <button style={btn} onClick={() => { const v = addNewSub.trim(); if (!v) return; setExtraSubs(p => (p.includes(v) ? p : [...p, v])); setAddSubs(p => new Set(p).add(v)); setAddNewSub('') }}>+ Add subject</button>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button style={{ ...btn, background: '#244e7a', color: '#fff', fontWeight: 700, flex: 1 }} disabled={addBusy} onClick={() => void saveNewTeacher()}>{addBusy ? 'Saving...' : 'Save Teacher'}</button>
+                    <button style={btn} onClick={closeAdd}>Cancel</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )
