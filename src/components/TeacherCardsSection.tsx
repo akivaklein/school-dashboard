@@ -325,6 +325,11 @@ export default function TeacherCardsSection() {
             const mine = inRange.filter(e => t.re.test(e.staff_name || ''))
             const given = mine.reduce((a, e) => a + e.points_delta, 0)
             const gotPts = new Set(mine.map(e => e.student_id)).size
+            const fromKey = (() => { const d = new Date(from); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') })()
+            const presentIds = new Set<number>()
+            students.forEach((st: any) => { const latest = new Map<string, string>(); (st.class_log || st.classLog || []).forEach((l: any) => { if (l && l.type === 'classroom-attendance' && l.classroomSessionKey) latest.set(l.classroomSessionKey, l.classroomStatus) }); latest.forEach((status, key) => { if (status === 'present' && key.slice(0, 10) >= fromKey) presentIds.add(st.id) }) })
+            const myPresent = Array.from(myIds).filter(id => presentIds.has(id)).length
+            const allPresent = students.filter((st: any) => presentIds.has(st.id)).length
             const allTotal = inRange.reduce((a, e) => a + e.points_delta, 0)
             const perBoy = new Map<number, number>(); inRange.forEach(e => { if (myIds.has(e.student_id)) perBoy.set(e.student_id, (perBoy.get(e.student_id) || 0) + e.points_delta) })
             const rows = [...myIds].map(id => ({ id, pts: perBoy.get(id) || 0 })).sort((x, y) => x.pts - y.pts)
@@ -335,7 +340,7 @@ export default function TeacherCardsSection() {
                 {(['day', 'week', 'month'] as const).map(r => <span key={r} onClick={() => setRange(r)} style={{ cursor: 'pointer', borderRadius: 999, padding: '3px 10px', fontSize: 12, fontWeight: 700, border: '1px solid #e2e8f0', background: range === r ? '#e8f6ee' : '#fff', color: range === r ? '#16794a' : '#1f2937' }}>{r === 'day' ? 'Today' : r === 'week' ? 'This week' : 'This month'}</span>)}</div>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
                 {kpi(given, 'Points given by ' + t.label)}{kpi(gotPts, 'Boys who got points from him')}
-                {kpi(myIds.size ? (given / myIds.size).toFixed(1) : '0', 'Average per boy (his boys)')}{kpi(students.length ? (allTotal / students.length).toFixed(1) : '0', 'Average per boy, all teachers')}</div>
+                {kpi(myPresent ? (given / myPresent).toFixed(1) : '0', 'Average per boy in class (his boys)')}{kpi(allPresent ? (allTotal / allPresent).toFixed(1) : '0', 'Average per boy in class, all teachers')}</div>
               <div style={box}><div style={{ fontWeight: 700, marginBottom: 6 }}>His boys, fewest points first (to make sure nobody is missed)</div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(190px,1fr))', gap: 6 }}>{rows.map(r => <div key={r.id} style={{ display: 'flex', border: '1px solid #e2e8f0', borderRadius: 9, padding: '6px 8px', fontSize: 13 }}><span style={{ flex: 1 }}>{nm(r.id)}</span><b>{r.pts}</b></div>)}</div>
                 <div style={{ ...muted, marginTop: 6 }}>Points earned from all teachers in this period, counting only points added (not deductions).</div></div>

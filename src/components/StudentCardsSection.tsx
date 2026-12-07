@@ -26,6 +26,7 @@ export default function StudentCardsSection() {
   const [pin, setPin] = useState('')
   const [msg, setMsg] = useState('')
   const [loading, setLoading] = useState(true)
+  const [q, setQ] = useState('')
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 3500) }
 
   useEffect(() => {
@@ -36,8 +37,8 @@ export default function StudentCardsSection() {
       loadAdditionalClassMemberships().catch(() => []),
     ]).then(([s, c, a, x]) => {
       const withClass = new Set((a as any[]).map(r => r.student_id))
-      const sorted = (s as any[]).filter(x => withClass.has(x.id)).sort((p, q) => nameOf(p).localeCompare(nameOf(q)))
-      setStudents(sorted); setClasses(c); setAssign(a as any[]); setExtra(x as any[]); setSid(sorted[0]?.id ?? null); setLoading(false)
+      const sorted = (s as any[]).filter(x => withClass.has(x.id) && !/^(test\b|pinchas eliyahu barber)/i.test(nameOf(x))).sort((p, q) => nameOf(p).localeCompare(nameOf(q)))
+      setStudents(sorted); setClasses(c); setAssign(a as any[]); setExtra(x as any[]); setSid(null); setLoading(false)
     })
   }, [])
 
@@ -72,7 +73,34 @@ export default function StudentCardsSection() {
   }
 
   if (loading) return <div style={{ padding: 16 }}>Loading students...</div>
-  if (!st) return <div style={{ padding: 16 }}>No students found.</div>
+  if (!st) {
+    if (!students.length) return <div style={{ padding: 16 }}>No students found.</div>
+    const shown = students.filter(x => nameOf(x).toLowerCase().includes(q.trim().toLowerCase()))
+    return (
+      <div style={{ padding: 16 }}>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
+          <div style={{ fontWeight: 800, fontSize: 18 }}>All students</div>
+          <span style={muted}>{shown.length} of {students.length}</span>
+          <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search a student..." style={{ ...inp, marginLeft: 'auto', width: 240 }} />
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(210px,1fr))', gap: 12 }}>
+          {shown.map(x => {
+            const a = assign.find(r => r.student_id === x.id)
+            const cls = classes.find(c => c.id === a?.class_id)
+            const ini = nameOf(x).split(' ').filter(Boolean).slice(0, 2).map((w: string) => w[0]?.toUpperCase()).join('')
+            return (
+              <div key={x.id} onClick={() => { setSid(x.id); setTab('Overview') }} style={{ ...box, cursor: 'pointer', textAlign: 'center' }}>
+                <div style={{ width: 48, height: 48, borderRadius: 999, background: '#dcfce7', color: '#166534', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 8px' }}>{ini}</div>
+                <div style={{ fontWeight: 700 }}>{nameOf(x)}</div>
+                <div style={muted}>{cls ? cls.name : 'No class'}</div>
+                <div style={{ marginTop: 6, fontSize: 13, fontWeight: 700 }}>{x.token_balance ?? 0} pts</div>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
   const kpi = (v: string | number, l: string) => <div style={{ ...box, flex: 1, minWidth: 130 }}><b style={{ fontSize: 20 }}>{v}</b><div style={muted}>{l}</div></div>
   return (
     <div style={{ padding: 12, maxWidth: 1000, margin: '0 auto' }}>
@@ -80,7 +108,7 @@ export default function StudentCardsSection() {
         <div style={{ display: 'flex', gap: 16, alignItems: 'center', padding: 16, flexWrap: 'wrap' }}>
           <div style={{ width: 64, height: 64, borderRadius: '50%', background: '#dcfce7', color: '#166534', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 22 }}>{nameOf(st).split(' ').map(x => x[0]).join('').slice(0, 2).toUpperCase()}</div>
           <div><div style={{ fontWeight: 800, fontSize: 20 }}>{nameOf(st)}</div>
-            <select value={sid ?? ''} onChange={e => setSid(+e.target.value)} style={{ ...inp, marginTop: 6, maxWidth: 240 }}>{students.map(s => <option key={s.id} value={s.id}>{nameOf(s)}</option>)}</select></div>
+            <button style={btn} onClick={() => setSid(null)}>All students</button> <select value={sid ?? ''} onChange={e => setSid(+e.target.value)} style={{ ...inp, marginTop: 6, maxWidth: 240 }}>{students.map(s => <option key={s.id} value={s.id}>{nameOf(s)}</option>)}</select></div>
           <span style={{ borderRadius: 999, padding: '3px 10px', fontSize: 12, fontWeight: 700, background: '#eef2ff', color: '#3730a3' }}>{st.token_balance ?? 0} pts balance</span>
         </div>
         <div style={{ display: 'flex', gap: 4, borderTop: '1px solid #e2e8f0', padding: '0 10px', overflow: 'auto' }}>
