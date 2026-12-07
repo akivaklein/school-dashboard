@@ -82,6 +82,7 @@ export default function TeacherCardsSection() {
   const [basic, setBasic] = useState<{ label: string; points: number }[]>(() => { try { const x = localStorage.getItem('tc_basic_behaviors_v1'); if (x) return JSON.parse(x) } catch { /* ignore */ } return [{ label: 'Great effort', points: 2 }, { label: 'Helping a friend', points: 2 }, { label: 'Excellent participation', points: 1 }, { label: 'On time and ready', points: 1 }, { label: 'Talking out of turn', points: -1 }, { label: 'Out of seat', points: -1 }, { label: 'Disrespect', points: -2 }, { label: 'Not prepared', points: -1 }] })
   const [bLabel, setBLabel] = useState('')
   const [unsel, setUnsel] = useState<string[]>([])
+  const [basicOpen, setBasicOpen] = useState(false)
   const [bPts, setBPts] = useState('')
   const saveBasic = (l: { label: string; points: number }[]) => { setBasic(l); try { localStorage.setItem(BASIC_KEY, JSON.stringify(l)) } catch { /* ignore */ } }
   const addBasic = (sign: 1 | -1) => { const p = Math.abs(parseInt(bPts, 10)); if (!bLabel.trim() || isNaN(p) || p === 0) return flash('Enter a name and a points number'); saveBasic([...basic, { label: bLabel.trim(), points: sign * p }]); setBLabel(''); setBPts('') }
@@ -197,7 +198,8 @@ export default function TeacherCardsSection() {
   if (loading) return <div style={{ padding: 16 }}>Loading teachers...</div>
   const basicPanel = (
             <div style={{ ...box, marginBottom: 14, background: '#f8fafc' }}>
-              <div style={{ fontWeight: 800 }}>Basic behaviors (for every class)</div>
+              <div onClick={() => setBasicOpen(o => !o)} style={{ fontWeight: 800, cursor: 'pointer', userSelect: 'none' }}>{basicOpen ? '\u25BE' : '\u25B8'} Basic behaviors (for every class) <span style={{ ...muted, fontWeight: 400 }}>{basicOpen ? '- click to hide' : '- click to open'}</span></div>
+              {basicOpen && <>
               <div style={{ ...muted, marginBottom: 8 }}>Edit this one list, then apply it to all four teachers' classes. Each class can still be customized below.</div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 14 }}>
                 {([1, -1] as const).map(sg => (
@@ -235,6 +237,7 @@ export default function TeacherCardsSection() {
                 <button style={{ ...btn, background: '#1d4ed8', color: '#fff' }} onClick={() => applyBasic(false)}>Add to selected classes</button>
                 <button style={{ ...btn, color: '#b42318' }} onClick={() => applyBasic(true)}>Replace selected classes with this list</button>
               </div>
+              </>}
             </div>
   )
   if (!one) return (
