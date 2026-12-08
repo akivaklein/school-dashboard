@@ -82,6 +82,7 @@ export default function TeacherCardsSection() {
   const [addNewSub, setAddNewSub] = useState('')
   const [extraSubs, setExtraSubs] = useState<string[]>([])
   const [addBusy, setAddBusy] = useState(false)
+  const [newClsName, setNewClsName] = useState('')
   const [addDone, setAddDone] = useState<{ name: string; username: string; password: string } | null>(null)
   const slugOf = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
   const addSubjectOptions = useMemo(() => {
@@ -119,6 +120,20 @@ export default function TeacherCardsSection() {
   }
   const t = TEACHERS[ti]
   const myClasses = useMemo(() => classes.filter(c => t.re.test(c.teacher || '')), [classes, t])
+  const addClassToTeacher = async () => {
+    const cn = newClsName.trim()
+    if (!cn) return flash('Type the class or subject name first.')
+    if (myClasses.some(c => c.name.trim().toLowerCase() === cn.toLowerCase())) return flash(t.label + ' already has a class called ' + cn)
+    setAddBusy(true)
+    try {
+      const id = 'xc-' + slugOf(t.label) + '-' + slugOf(cn) + '-' + Math.random().toString(36).slice(2, 6)
+      const ok = await upsertClass({ id, name: cn, grade: myClasses[0]?.grade || '', teacher: t.label, divisionKey: id })
+      if (!ok) throw new Error('Could not create class ' + cn)
+      setClasses(await loadClasses())
+      setNewClsName('')
+      flash('Added ' + cn + ' to ' + t.label + '. Now tap Add / change students to pick his boys.')
+    } catch (e: any) { flash(e.message || 'Could not add class') } finally { setAddBusy(false) }
+  }
   const nameOf = (s: any) => s.name || [s.first_name, s.last_name].filter(Boolean).join(' ') || ('Student ' + s.id)
   const divIds = (divKey?: string) => new Set(assign.filter(r => classes.find(c => c.id === r.class_id)?.division_key === divKey && students.some(x => x.id === r.student_id && !/^(test\b|pinchas eliyahu barber)/i.test(nameOf(x)))).map(r => r.student_id))
   const membersOf = (classId: string) => {
@@ -375,6 +390,12 @@ export default function TeacherCardsSection() {
               <div style={{ ...box, flex: 2, minWidth: 200 }}><b style={{ fontSize: 15 }}>{myClasses.map(c => c.name).join(', ') || 'No classes'}</b><div style={muted}>Classes</div></div>
               <div style={{ ...box, flex: 1, minWidth: 120 }}><b style={{ fontSize: 20 }}>{totalBoys}</b><div style={muted}>Students</div></div>
               <div style={{ ...box, flex: 1, minWidth: 120 }}><b style={{ fontSize: 20 }}>{myClasses.length}</b><div style={muted}>Classes taught</div></div>
+            </div>
+          )}
+          {tab === 'Classes & Students' && (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
+              <input value={newClsName} onChange={e => setNewClsName(e.target.value)} placeholder="Add another class or subject (e.g. Halacha)" style={{ flex: 1, minWidth: 220, padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: 8, fontSize: 14 }} />
+              <button type="button" disabled={addBusy} onClick={addClassToTeacher} style={{ padding: '9px 16px', border: 'none', borderRadius: 8, background: '#2563eb', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>+ Add class</button>
             </div>
           )}
           {tab === 'Classes & Students' && (myClasses.length === 0 ? <div style={muted}>No classes are assigned to {t.label} in Setup &gt; Classes &amp; Divisions.</div> : <div>
